@@ -54,7 +54,7 @@ function layout() {
   const box = e => { const q = e.getBoundingClientRect(), w = e.offsetWidth, h = e.offsetHeight; return { x: q.left + q.width / 2 - w / 2, y: q.top + q.height / 2 - h / 2, w, h, name: e.dataset.name ?? e.className }; };
   const small = [...document.querySelectorAll('.place > .sheet')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(box), wide = innerWidth > 1020;
   const fixed = [document.querySelector('.hero'), document.querySelector('.inbox'), ...(wide ? [document.querySelector('.bin'), ...document.querySelectorAll('.tools > :not([hidden])')] : [])].map(box);
-  const wrong = [], hit = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+  const wrong = [], hit = (a, b) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > .5 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > .5; // side by side is not on top
   small.forEach((a, i) => {
     for (const b of [...fixed, ...small.slice(i + 1)]) if (hit(a, b)) wrong.push(`${a.name} on ${b.name}`);
     if (a.x < 8 || a.x + a.w > innerWidth - 8 || a.y + scrollY < 8 || (wide && a.y + a.h > innerHeight)) wrong.push(`${a.name} outside`);
