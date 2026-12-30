@@ -29,10 +29,11 @@ bin.toss(row)               // 你的元素被揉成团扔进去，列表自动�
 ## 安装
 
 ```sh
-npm install --allow-remote=root https://kunyqi.github.io/paperball/paperball.tgz
+curl -O https://kunyqi.github.io/paperball/paperball.tgz
+npm install ./paperball.tgz
 ```
 
-它还没有上架 npm。从网址安装时，npm 12 要加上这个参数才允许。装到的是哪一版，会记在你的 lock 文件里。
+它还没有上架 npm，所以请把这个文件留在你的项目里。
 
 不用打包工具也行：
 

@@ -29,10 +29,11 @@ It does one thing. It is no animation library, there are no other materials and 
 ## Install
 
 ```sh
-npm install --allow-remote=root https://kunyqi.github.io/paperball/paperball.tgz
+curl -O https://kunyqi.github.io/paperball/paperball.tgz
+npm install ./paperball.tgz
 ```
 
-It is not in the npm registry yet, and npm 12 only installs from an address when told to. Your lock file records which build you got.
+It is not in the npm registry yet, so keep that file in your project.
 
 Or without a build step:
 
