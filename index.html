@@ -297,7 +297,7 @@ function offer(piece) {
   if (piece !== inbox) { piece.tabIndex = 0; piece.setAttribute('role', 'button'); }
   if (pieces.includes(piece)) return;
   pieces.push(piece);
-  piece.addEventListener('click', event => { if (piece !== inbox || !event.target.closest('.row')) toss(piece); });
+  piece.addEventListener('click', event => { if (piece !== inbox || event.target.closest('h2, .zero')) toss(piece); });
   if (piece === inbox) return;
   piece.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toss(piece); } });
 }

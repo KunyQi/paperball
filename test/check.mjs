@@ -108,6 +108,13 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     ok('inbox: which then looks as before', await compare(page, before, await page.screenshot()) < .0005);
     await row(2).dblclick({ timeout: 3000 }).catch(() => {}); await idle(page);
     await is('two clicks on a mail throw only that mail', 1, 'visible', '101');
+    // Pressed on a mail that has gone before the button is let go: a browser then calls it a click on what holds the mails.
+    const press = await row(1).boundingBox();
+    await page.mouse.move(press.x + 60, press.y + press.height / 2); await page.mouse.down();
+    await page.evaluate(() => { document.querySelector('[data-name=mail1]').closest('li').hidden = true; });
+    await page.mouse.up(); await page.waitForTimeout(100); await idle(page);
+    await is('a press that outlives its mail throws nothing', 1, 'visible', '001');
+    await page.evaluate(() => { document.querySelector('[data-name=mail1]').closest('li').hidden = false; });
     // While a mail is still leaving, the inbox waits for it, or the picture would have a hole.
     await page.evaluate(() => { document.querySelector('[data-name=mail1]').click(); document.querySelector('.inbox h2').click(); }); await page.waitForTimeout(50);
     const held = await state(); await idle(page);
@@ -820,7 +827,8 @@ const jobs = { // the balls the bin practises with while the page is idle are in
       window.heard = []; // everything the page plays, and when
       const start = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { window.heard.push([performance.now(), this.loop ? 'air' : this.buffer.duration.toFixed(2)]); return start.apply(this, a); };
     });
-    await page.locator('.place > .cookie').click(); await page.waitForTimeout(300); await idle(page); await page.waitForTimeout(900);
+    await page.locator('.place > .cookie').click(); await page.waitForTimeout(300); await idle(page);
+    await page.waitForFunction(() => window.heard.length > 2).catch(() => {}); await page.waitForTimeout(900); // on a slow computer it takes the ball longer to come to rest
     const out = await page.evaluate(() => window.heard.splice(0).map(([, what]) => what));
     await page.locator('.pile button:not([inert])').first().click(); await page.waitForTimeout(300); await idle(page);
     const back = await page.evaluate(() => window.heard.splice(0).map(([, what]) => what));
