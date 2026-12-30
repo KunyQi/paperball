@@ -1,0 +1,13 @@
+<!doctype html><meta charset="utf-8"><title>bench</title>
+<style>
+@font-face{font-family:nope;src:url(missing.woff2)}
+body{margin:0;background:#F2CF4A;font:16px/1.45 "Segoe UI",sans-serif;height:700px;position:relative}
+.card{position:absolute;left:120px;top:90px;width:380px;background:#fff;border-radius:12px;padding:22px 24px;box-sizing:border-box;box-shadow:0 2px 6px #0002}
+.card h2{margin:0 0 8px;font-size:22px}.card p{margin:0 0 16px;color:#444}
+.card h2::before{content:"★ ";color:#d33}
+.btn{display:inline-block;background:#1d4ed8;color:#fff;border-radius:8px;padding:9px 16px;font-weight:600;margin-right:8px}
+#bin{position:absolute;left:760px;top:470px;width:130px;height:150px;border:3px solid #222;border-top-width:6px;border-radius:4px 4px 18px 18px;box-sizing:border-box}
+</style>
+<div class="card" id="a"><h2>We value your privacy</h2><p>We and our 1,432 partners store and access information on your device.</p><span class="btn">Accept all</span><input value="typed text" style="width:110px"><svg width="22" height="22" viewBox="0 0 22 22"><circle cx="11" cy="11" r="9" fill="none" stroke="#d33" stroke-width="3"/></svg></div>
+<div id="bin"></div>
+<script type="module">import { crumple } from '../src/index.js'; window.crumple = crumple;</script>

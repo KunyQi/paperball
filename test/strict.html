@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>a page that allows next to nothing</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<style>
+body { margin: 0; padding: 30px 120px; background: #f6f6ef; color: #222; font: 16px/24px "Segoe UI", sans-serif; }
+article { padding: 12px 0; } article p { margin: 0; } nav { background: #d9480f; padding: 10px; } nav a { color: #fff; }
+article, article * { transition: all .4s; } article small { visibility: visible; }
+</style>
+<nav><a href="#elsewhere">A link that must not be followed</a></nav>
+<article id="first"><p><a href="#away">The first story of the day</a></p><p><small>by <a href="#who">someone</a>, two hours ago</small></p></article>
+<article id="second"><p>The second story, <u>underlined</u></p><p><small>nobody has said anything yet</small></p></article>
+<script>window.crumple = true; addEventListener('click', () => { window.clicked = true; });</script>
+</html>

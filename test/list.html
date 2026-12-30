@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>lists</title>
+<style>
+body { margin: 0; padding: 24px; background: #fff; color: #222; font: 15px/20px "Segoe UI", sans-serif; }
+section { width: 360px; float: left; margin-right: 28px; }
+h2 { margin: 0 0 8px; font-size: 15px; }
+ul { list-style: none; margin: 0; padding: 0; background: #eef1f4; }
+li { padding: 14px 16px; background: #fff; border: 1px solid #ccd3da; }
+#plain li + li { margin-top: 8px; } #plain li { margin-bottom: 8px; }
+#flex { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+#cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px; } #cards li { height: 40px; }
+table { border-collapse: collapse; width: 100%; } td { border-bottom: 1px solid #ccd3da; padding: 12px; background: #fff; }
+.after { background: #ffe9a8; padding: 10px 16px; margin: 0; } #low { margin-top: 16px; }
+</style>
+<section><h2>Plain</h2><ul id="plain"><li>one</li><li>two</li><li>three</li><li>four</li></ul><p class="after">after the list</p></section>
+<section><h2>Flex with a gap</h2><ul id="flex"><li>one</li><li>two</li><li>three</li><li>four</li></ul><p class="after">after the list</p></section>
+<section><h2>Grid</h2><ul id="cards"><li>1</li><li>2</li><li>3</li><li>4</li><li>5</li><li>6</li><li>7</li></ul><p class="after">after the grid</p></section>
+<section><h2>Table</h2><table><tbody id="rows"><tr><td>one</td><td>1</td></tr><tr><td>two</td><td>2</td></tr><tr><td>three</td><td>3</td></tr></tbody></table><p class="after" id="low">after the table</p></section>
+<script type="module">import { crumple, wastebasket } from '../src/index.js'; window.crumple = crumple; window.wastebasket = wastebasket;</script>
+</html>

@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paperball: crumple it, throw it away, get it back</title>
+<meta name="description" content="Whatever you throw away on a page crumples like real paper, lands in a bin, and comes back with a click, creases and all.">
+<meta property="og:title" content="Paperball: crumple it, throw it away, get it back">
+<meta property="og:description" content="Whatever you throw away on a page crumples like real paper, lands in a bin, and comes back with a click, creases and all.">
+<meta property="og:image" content="https://kunyqi.github.io/paperball/cover.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<style>
+:root {
+  --mat: #1d6a56;
+  --mat-deep: #154f40;
+  --line: rgb(255 255 255 / .09);
+  --line-strong: rgb(255 255 255 / .2);
+  --chalk: #c4e6d8;
+  --paper: #fdfdfb;
+  --ink: #1b1f1d;
+  --soft: #5b635f;
+  --amber: #ffc52e;
+  --pink: #ff93ab;
+  --red: #c42b1c;
+  --pen: #1f3fb5;
+  --sans: "Segoe UI", system-ui, "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --sign: Bahnschrift, "DIN Alternate", "Roboto Condensed", "Microsoft YaHei UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --mono: Consolas, "SF Mono", Menlo, "Microsoft YaHei UI", monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100dvh; color: var(--ink); font: 15px/1.5 var(--sans); overflow-x: hidden;
+  background:
+    linear-gradient(var(--line-strong) 1px, transparent 1px) 0 0 / 100% 200px,
+    linear-gradient(90deg, var(--line-strong) 1px, transparent 1px) 0 0 / 200px 100%,
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 40px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / 40px 100%,
+    var(--mat);
+}
+button { font: inherit; color: inherit; }
+h1, h2, p, ul, pre { margin: 0; padding: 0; }
+
+/* The desk. The first sheet and the inbox stand in the middle; the script lays small things around them. */
+.desk { position: relative; isolation: isolate; min-height: 100dvh; padding: 40px 32px 0; }
+.middle { position: relative; width: 480px; margin: var(--down, 0) 0 0 var(--across, 0); display: grid; gap: 34px; }
+.printed {
+  position: absolute; left: 0; top: 130px; color: var(--chalk); font: 600 clamp(34px, 5vw, 54px)/1.05 var(--sign); white-space: nowrap;
+  opacity: 0; transition: opacity .3s; pointer-events: none;
+}
+.empty .printed { opacity: .9; transition-delay: .3s; }
+
+.sheet {
+  --shadow: 0 1px 2px rgb(0 0 0 / .28), 0 5px 14px rgb(0 0 0 / .16);
+  background: var(--paper); box-shadow: var(--shadow); transition: box-shadow .16s ease-out; cursor: pointer; user-select: none; -webkit-user-select: none;
+}
+/* The shadow alone lifts the sheet: moving it would make the browser redraw its text softer. */
+@media (hover: hover) { .sheet:not(.inbox):hover, .inbox:has(h2:hover, .zero:hover) { --shadow: 0 2px 4px rgb(0 0 0 / .24), 0 14px 26px rgb(0 0 0 / .3); } }
+.sheet:not(.inbox):active, .inbox:has(h2:active, .zero:active) { --shadow: 0 1px 2px rgb(0 0 0 / .28), 0 3px 8px rgb(0 0 0 / .16); }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 3px; }
+
+.hero { padding: 34px 36px 32px; rotate: -.8deg; }
+.hero h1 { font: 700 76px/71px var(--sign); font-stretch: 78%; letter-spacing: -.02em; text-wrap: balance; }
+.hero p { margin-top: 18px; max-width: 34em; font-size: 17px; line-height: 26px; color: #3a413e; }
+:lang(zh) .hero h1 { letter-spacing: 0; line-height: 82px; }
+
+/* Its paper is one long sheet behind it, hung on the end of the list and cut off at the top. So the lower edge glides along with the rows, between pixels, which a box that changes its height cannot do. */
+.inbox { position: relative; isolation: isolate; background: none; box-shadow: none; clip-path: inset(0 -60px -400px); }
+.inbox h2 { font-size: 15px; line-height: 22px; padding: 14px 20px; background: var(--paper); border-bottom: 1px solid #dfe3e0; } .inbox h2 button { padding: 0; border: 0; background: none; font: inherit; cursor: inherit; }
+.inbox ul { list-style: none; position: relative; }
+.inbox li[hidden] { display: none; }
+.inbox .zero { position: absolute; inset: 0 0 auto; padding: 19px 20px 20px; line-height: 22px; color: transparent; visibility: hidden; transition: color .2s, visibility .2s; }
+.inbox ul:not(:has(.row)) .zero, .inbox ul:not(:has(li:not([hidden]) > .row)) .zero { position: static; color: var(--soft); visibility: inherit; }
+.inbox .edge { position: relative; z-index: -1; } .inbox .edge::before { content: ''; position: absolute; inset: auto 0 0; height: 560px; background: var(--paper); box-shadow: var(--shadow); transition: box-shadow .16s ease-out; }
+.row { display: grid; grid-template-columns: 38px 1fr auto; gap: 0 12px; align-items: center; padding: 11px 20px; background: var(--paper); border-bottom: 1px solid #eceeec; transition: background-color .12s; }
+@media (hover: hover) { .row:hover { background: #eef4f1; } }
+.row span:first-child { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 600; }
+.row strong { display: block; font-weight: 600; line-height: 20px; }
+.row small { display: block; font-size: 13px; color: var(--soft); line-height: 18px; }
+.row time { font-size: 12px; color: var(--soft); }
+
+/* What may turn up: see widgets.js. Each kind is a thing of its own, so little is shared. */
+.place { position: absolute; }
+/* Just outside the window, where the browser paints ahead. */
+.backstage { position: fixed; left: calc(100vw + 2px); top: 0; } .backstage > div { position: absolute; left: 0; top: 0; padding: 10px; transform: translateZ(0); } .backstage > div:nth-child(-n + 2) { background: var(--mat); }
+.small { rotate: var(--tilt, 0deg); text-wrap: balance; }
+.small :is(h2, strong, b) { font-weight: 700; }
+.small ul { list-style: none; } .small svg { display: block; } .small dl, .small dd { margin: 0; }
+/* Notches, holes and teeth: the paper is painted by gradients that leave them out. */
+.cut { background: none; }
+.torn { box-shadow: none; } .torn::before { content: ""; position: absolute; z-index: -1; inset: 0 0 var(--teeth); box-shadow: var(--shadow); transition: box-shadow .16s ease-out; }
+.bars { height: 34px; margin-top: 12px; background: repeating-linear-gradient(90deg, var(--ink) 0 2px, transparent 2px 5px, var(--ink) 5px 6px, transparent 6px 11px, var(--ink) 11px 15px, transparent 15px 17px); }
+
+.cookie { width: 290px; padding: 22px 24px; border-radius: 14px; }
+.cookie h2 { font-size: 18px; line-height: 1.3; }
+.cookie p { margin: 8px 0 16px; color: var(--soft); font-size: 14px; text-wrap: wrap; }
+.cookie b { display: block; text-align: center; color: #fff; border-radius: 8px; padding: 9px; font-weight: 600; }
+.cookie i { display: block; text-align: center; font-style: normal; font-size: 11px; color: #6f7873; margin-top: 10px; }
+
+.fine { width: 250px; background: var(--amber); padding: 20px 20px 18px; }
+.fine h2 { font: 700 25px/1.05 var(--sign); border-bottom: 3px solid var(--ink); padding-bottom: 10px; }
+.fine dl { margin: 12px 0; font: 13px/1.7 var(--mono); display: grid; grid-template-columns: auto 1fr; gap: 0 12px; }
+.fine dt { opacity: .66; } .fine dd { text-align: right; }
+.fine strong { font: 700 40px/1 var(--sign); }
+
+.meeting { width: 290px; padding: 18px 20px 18px 24px; border-left: 7px solid var(--red); }
+.meeting h2 { font-size: 20px; line-height: 1.25; }
+.meeting p { color: var(--soft); font-size: 14px; margin-top: 6px; }
+
+.note { width: 210px; background: none; }
+.note span { display: block; min-height: 150px; padding: 26px 20px; background: linear-gradient(rgb(0 0 0 / .07), transparent 34px) var(--paper); font: 600 21px/1.35 "Segoe Print", "Bradley Hand", KaiTi, "Kaiti SC", cursive; }
+:lang(zh) .note span { font-size: 26px; }
+
+.weather { width: 270px; border-radius: 20px; overflow: hidden; color: #fff; }
+.sky { position: relative; padding: 16px 20px 14px; background: linear-gradient(#2b8fdc, #7cc4f2); }
+.rain { background: linear-gradient(#3d5268, #6e889c); } .cloud { background: linear-gradient(#5f7f9d, #9db8cc); } .snow { background: linear-gradient(#6d8bb0, #b4c9de); }
+.sky strong { font: 300 58px/1 "Segoe UI Light", "Segoe UI", var(--sans); letter-spacing: -.03em; }
+.sky svg { position: absolute; right: 18px; top: 14px; width: 62px; height: 62px; }
+.sky p { margin-top: 6px; font-weight: 600; font-size: 15px; text-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.weather ul { display: grid; grid-template-columns: repeat(4, 1fr); padding: 10px 8px 12px; background: #fff; color: var(--soft); text-align: center; font-size: 12px; }
+.weather li b { display: block; color: var(--ink); font-size: 15px; }
+
+.alarm { width: 200px; padding: 16px 20px 18px; border-radius: 22px; background: #15181b; color: #fff; }
+.alarm small { font-size: 13px; color: #a7b0ab; } .alarm strong { display: block; font: 600 56px/1.05 var(--sign); color: var(--amber); font-variant-numeric: tabular-nums; }
+.alarm p { font-size: 14px; color: #d5dbd8; } .alarm b { display: block; margin-top: 12px; padding: 8px; border-radius: 99px; background: #31373b; text-align: center; font-size: 14px; }
+
+.calendar { width: 164px; text-align: center; background: radial-gradient(circle at 24% 13px, transparent 5px, var(--red) 5.5px) 0 0 / 50% 48px no-repeat, radial-gradient(circle at 76% 13px, transparent 5px, var(--red) 5.5px) 100% 0 / 50% 48px no-repeat, linear-gradient(var(--paper), var(--paper)) 0 48px no-repeat; }
+.calendar b { display: block; height: 48px; padding-top: 22px; color: #fff; font-size: 14px; line-height: 1.2; } .calendar strong { display: block; font: 700 92px/1 var(--sign); padding-top: 10px; } .calendar p { padding: 0 10px 16px; color: var(--soft); font-size: 14px; }
+
+.battery { width: 200px; padding: 18px 20px; border-radius: 18px; }
+.cell { position: relative; width: 112px; height: 46px; padding: 5px; border: 4px solid var(--ink); border-radius: 12px; } .cell::after { content: ""; position: absolute; right: -11px; top: 10px; width: 5px; height: 18px; border-radius: 0 4px 4px 0; background: var(--ink); }
+.cell i { display: block; height: 100%; border-radius: 3px; background: #e0322a; }
+.battery strong { display: block; margin-top: 10px; font: 700 34px/1.1 var(--sign); color: #c42b1c; } .battery p { font-size: 13px; color: var(--soft); }
+
+.player { width: 290px; padding: 12px; border-radius: 16px; display: grid; grid-template-columns: 78px 1fr; gap: 14px; background: #1d1b24; color: #fff; }
+.art { width: 78px; height: 78px; border-radius: 9px; } .player strong, .player small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .player strong { font-size: 14px; line-height: 1.4; } .player small { font-size: 12px; color: #aeaaba; }
+.player > div:last-child { min-width: 0; } .line { height: 5px; margin-top: 9px; border-radius: 9px; background: rgb(255 255 255 / .2); overflow: hidden; } .line i { display: block; height: 100%; border-radius: 9px; background: #fff; }
+.player p { display: flex; justify-content: space-between; font-size: 11px; color: #aeaaba; margin-top: 3px; font-variant-numeric: tabular-nums; }
+
+.todo { width: 226px; padding: 14px 16px 0 44px; background: linear-gradient(90deg, transparent 33px, #e88a8a 33px 34px, transparent 34px), repeating-linear-gradient(transparent 0 32px, #b9cfe6 32px 33px) 0 14px, #fffbe0; font: 600 17px/33px "Segoe Print", "Bradley Hand", KaiTi, "Kaiti SC", cursive; color: #23324d; }
+.todo h2 { font-size: 20px; line-height: 33px; } .todo ul { padding-bottom: 33px; } :lang(zh) .todo { font-size: 20px; } .todo s { text-decoration: line-through 2px #c42b1c; opacity: .7; }
+
+.receipt { --teeth: 9px; width: 196px; padding: 18px 16px 22px; font: 12px/1.65 var(--mono); background: linear-gradient(var(--paper), var(--paper)) 0 0 / 100% calc(100% - 9px) no-repeat, linear-gradient(135deg, var(--paper) 50%, transparent 50.5%) 0 100% / 9px 9px repeat-x, linear-gradient(225deg, var(--paper) 50%, transparent 50.5%) 0 100% / 9px 9px repeat-x; }
+.receipt h2 { font: 700 17px/1.3 var(--sign); text-align: center; } .receipt dl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin: 10px 0 8px; } .receipt p { display: flex; justify-content: space-between; border-top: 1px dashed var(--ink); padding-top: 6px; font-size: 14px; }
+.receipt small { display: block; margin-top: 8px; font-size: 11px; line-height: 1.4; text-align: center; color: var(--soft); } .receipt .bars { height: 26px; margin-top: 10px; }
+
+.pass { width: 296px; display: grid; grid-template-columns: 1fr 92px; background: radial-gradient(circle at 204px 0, transparent 7px, var(--paper) 7.5px) 0 0 / 100% 51% no-repeat, radial-gradient(circle at 204px 100%, transparent 7px, var(--paper) 7.5px) 0 100% / 100% 51% no-repeat; }
+.pass > div { padding: 16px 14px 14px 18px; } .pass > div + div { border-left: 2px dashed #b9c0bc; margin: 12px 0; padding: 4px 0 2px 14px; }
+.pass small { font-size: 11px; color: var(--soft); white-space: nowrap; } .pass h2 { display: flex; align-items: center; gap: 8px; font: 700 28px/36px var(--sign); white-space: nowrap; } .pass svg { width: 18px; height: 18px; } .pass p { margin-top: 5px; font-size: 13px; font-weight: 600; color: var(--red); }
+.pass strong { display: block; font: 700 30px/1.25 var(--sign); } .pass s { margin-left: 6px; font-size: 15px; color: var(--red); text-decoration: none; }
+
+.chart { width: 258px; padding: 16px 18px 14px; border-radius: 14px; } .chart h2 { font-size: 17px; line-height: 1.3; } .chart small { font-size: 12px; color: var(--soft); } .chart svg { width: 100%; margin-top: 10px; }
+
+.update { width: 288px; padding: 18px 22px 20px; background: #0b5cad; color: #fff; } .update strong { float: right; font: 300 40px/1 "Segoe UI Light", "Segoe UI", var(--sans); } .update h2 { font-size: 17px; line-height: 40px; font-weight: 600; } .update .line { margin: 12px 0 10px; } .update p { font-size: 13px; color: #d5e6f7; }
+
+.password { width: 270px; padding: 18px 20px; border-radius: 12px; } .password h2 { font-size: 16px; } .password b { display: block; margin: 8px 0 10px; padding: 6px 12px; border: 2px solid #d43b2c; border-radius: 7px; letter-spacing: 3px; font-size: 16px; line-height: 1.4; }
+.password li { position: relative; padding-left: 20px; font-size: 13px; line-height: 1.65; color: #b3261e; } .password li::before { content: "×"; position: absolute; left: 2px; font-weight: 700; } .password .yes { color: #1f7a4d; } .password .yes::before { content: "✓"; }
+
+.stars { width: 250px; padding: 18px 20px; border-radius: 12px; text-align: center; } .stars h2 { font-size: 16px; line-height: 1.35; } .stars svg { width: 170px; margin: 10px auto 8px; } .stars p { font-size: 14px; color: var(--soft); }
+
+.photo { width: 192px; padding: 13px 13px 0; } .photo svg { width: 166px; height: 166px; } .photo p { padding: 8px 0 12px; text-align: center; font: 600 14px/1.5 "Segoe Print", "Bradley Hand", KaiTi, "Kaiti SC", cursive; color: #2b3336; } :lang(zh) .photo p { font-size: 17px; }
+
+.coupon { width: 270px; } .coupon > div { padding: 12px; color: #fff; background: radial-gradient(circle at 0 50%, transparent 11px, var(--paper) 11.5px) 0 0 / 51% 100% no-repeat, radial-gradient(circle at 100% 50%, transparent 11px, var(--paper) 11.5px) 100% 0 / 51% 100% no-repeat; }
+.coupon div div { margin: 0 6px; padding: 10px 14px 8px; border: 2px dashed rgb(255 255 255 / .75); border-radius: 6px; } .coupon strong { display: block; font: 700 38px/1.05 var(--sign); } .coupon span { font-size: 14px; font-weight: 600; } .coupon small { display: block; margin: 7px 8px 0; font-size: 12px; }
+
+.fortune { width: 292px; padding: 9px 16px 8px; text-align: center; } .fortune p { font: 600 13px/1.4 Georgia, "Songti SC", SimSun, serif; } .fortune small { font: 11px/1.4 var(--mono); color: var(--soft); white-space: pre; }
+
+.sock { --teeth: 50px; width: 204px; } .sock > div { padding: 14px 16px 10px; background: var(--paper); text-align: center; } .sock h2 { font: 700 34px/1.1 var(--sign); } .sock svg { width: 128px; margin: 8px auto; } .sock p { font-size: 13px; line-height: 1.4; }
+.sock ul { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.5px; } .sock li { height: 50px; background: var(--paper); box-shadow: 0 1px 2px rgb(0 0 0 / .28); writing-mode: vertical-rl; display: grid; place-items: center; font-size: 11px; font-weight: 600; } .sock .gone { background: linear-gradient(174deg, var(--paper) 5px, transparent 5.5px); box-shadow: none; color: transparent; }
+
+.lottery { width: 262px; padding: 14px 18px 18px; background: linear-gradient(#ffe9c7, #ffd9e0); } .lottery h2 { font: 700 24px/1.2 var(--sign); color: #a3263f; } .lottery small { display: block; margin: 8px 0 4px; font-size: 12px; color: #6d4a4a; }
+.lottery div { display: flex; gap: 7px; } .lottery b { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: #fff; font: 700 17px/1 var(--sign); } .lottery div:last-child b { background: #d0304f; color: #fff; }
+
+.dialog { width: 284px; padding: 3px; background: #c9cdd1; border: 2px solid; border-color: #f7f8f9 #5d6267 #5d6267 #f7f8f9; } .dialog h2 { display: flex; justify-content: space-between; padding: 3px 4px 3px 9px; background: linear-gradient(90deg, #0a246a, #6f9fdc); color: #fff; font-size: 13px; line-height: 20px; }
+.dialog h2 i { width: 20px; height: 20px; font-style: normal; text-align: center; line-height: 16px; color: #111; } .dialog h2 i, .dialog b { background: #c9cdd1; border: 2px solid; border-color: #f7f8f9 #5d6267 #5d6267 #f7f8f9; }
+.dialog div { display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: center; padding: 16px 14px 12px; font-size: 14px; line-height: 1.4; } .dialog span { width: 36px; height: 36px; border-radius: 50%; background: #ffd42a; border: 2px solid #1b1f1d; display: grid; place-items: center; font-weight: 700; font-size: 20px; }
+.dialog footer { display: flex; justify-content: center; gap: 10px; padding: 0 12px 12px; } .dialog b { min-width: 92px; padding: 3px 12px; text-align: center; font-size: 13px; font-weight: 400; }
+
+.settings { width: 248px; padding: 6px 18px; border-radius: 14px; } .settings li { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; border-bottom: 1px solid #e6eae7; } .settings li:last-child { border: 0; }
+.settings i { flex: none; position: relative; width: 42px; height: 24px; border-radius: 99px; background: #b7beba; } .settings i::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; } .settings .on { background: var(--on); } .settings .on::after { left: 21px; }
+
+.oxo { width: 166px; height: 166px; padding: 9px; background: repeating-linear-gradient(#d3e3f1 0 1px, transparent 1px 13px), repeating-linear-gradient(90deg, #d3e3f1 0 1px, transparent 1px 13px), var(--paper); }
+
+.card { width: 126px; height: 176px; border-radius: 11px; display: grid; place-items: center; } .card > svg { width: 62px; height: 62px; } .card b { position: absolute; left: 10px; top: 8px; font: 700 23px/1 var(--sign); text-align: center; } .card b svg { width: 15px; height: 15px; margin: 3px auto 0; } .card b:last-child { left: auto; top: auto; right: 10px; bottom: 8px; rotate: 180deg; }
+
+.swatch { width: 146px; padding-bottom: 12px; } .swatch div { height: 128px; } .swatch strong, .swatch small { display: block; padding: 0 12px; } .swatch strong { margin-top: 10px; font-size: 14px; line-height: 1.3; } .swatch small { margin-top: 2px; font: 12px/1.4 var(--mono); color: var(--soft); }
+
+.chat { width: 262px; padding: 14px 16px 16px; border-radius: 16px; background: #e6ebee; } .chat h2 { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.5; } .chat time { font-weight: 400; color: var(--soft); } .chat p { display: inline-block; margin-top: 8px; padding: 9px 14px; border-radius: 4px 16px 16px 16px; background: #fff; font-size: 15px; line-height: 1.4; }
+.chat > span { display: flex; gap: 5px; width: 58px; margin: 9px 0 0 auto; padding: 12px 15px; border-radius: 16px 4px 16px 16px; background: #1f8a5b; } .chat i { width: 6px; height: 6px; border-radius: 50%; background: #fff; } .chat i + i { opacity: .7; } .chat i + i + i { opacity: .45; }
+
+.code2d { width: 181px; padding: 17px 17px 13px; } .code2d svg { width: 147px; height: 147px; } .code2d p { margin-top: 10px; font-size: 12px; line-height: 1.4; text-align: center; }
+
+.steps { width: 270px; padding: 16px 18px; border-radius: 22px; display: grid; grid-template-columns: 88px 1fr; gap: 16px; align-items: center; background: #0f1113; color: #fff; } .steps strong { display: block; font: 700 34px/1.1 var(--sign); } .steps small { display: block; font-size: 12px; color: #a7b0ab; } .steps p { margin-top: 5px; font-size: 13px; }
+
+.stamp { width: 126px; } .stamp > div { padding: 11px; background: var(--paper); -webkit-mask: radial-gradient(circle, transparent 3.5px, #000 4px) -7px -7px / 14px 14px, linear-gradient(#000, #000) 50% 50% / calc(100% - 14px) calc(100% - 14px) no-repeat; mask: radial-gradient(circle, transparent 3.5px, #000 4px) -7px -7px / 14px 14px, linear-gradient(#000, #000) 50% 50% / calc(100% - 14px) calc(100% - 14px) no-repeat; } .stamp svg { width: 104px; height: 118px; }
+
+.code { width: 304px; padding: 18px 17px; } .code pre { font: 12.5px/1.75 var(--mono); color: #2c3431; white-space: pre-wrap; } .code pre b { color: var(--pen); font-weight: 400; } .code pre u { color: var(--red); text-decoration: none; }
+
+/* On an ordinary screen small tilted type climbs in visible steps, so whatever is a piece of interface lies straight. */
+@media (max-resolution: 1.4dppx) { .flat { rotate: 0deg; } }
+
+/* Why nothing crumples, for visitors whose system or browser stands in the way */
+.why:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 28px 32px 0; padding: 14px 16px 14px 20px; border: 2px solid var(--amber); border-radius: 8px; background: var(--mat-deep); color: #eefaf5; font-size: 16px; }
+.why span { flex: 1 1 20em; }
+.why button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 6px; background: var(--amber); color: var(--ink); font-weight: 600; cursor: pointer; }
+
+/* The bin comes from the library. It only gets a size and a colour here. */
+.bin { z-index: 5; color: #dfe9e5; }
+
+.tools { position: fixed; left: 32px; bottom: 24px; z-index: 4; display: flex; flex-wrap: wrap; gap: 10px; max-width: calc(100vw - 230px); }
+.tools a { text-decoration: none; }
+.tools [hidden] { display: none !important; }
+.tools button, .tools a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 6px; border: 1.5px solid var(--chalk); background: var(--mat-deep); color: #eefaf5; font-weight: 600; cursor: pointer; }
+.tools .main { background: var(--amber); border-color: var(--amber); color: var(--ink); }
+.tools button:disabled { opacity: .45; cursor: default; }
+#anywhere { cursor: grab; }
+#how { position: fixed; inset: auto; width: 320px; padding: 14px 16px; border: 0; border-radius: 6px; background: var(--amber); color: var(--ink); font-weight: 600; line-height: 22px; text-wrap: pretty; }
+
+@media (max-width: 1020px) { .middle { width: auto; margin: 0; } }
+@media (min-width: 1500px) and (min-height: 1000px) { .bin { width: 220px; } }
+@media (max-width: 620px) {
+  .desk { min-height: 0; padding: 24px 18px 0; } .middle { gap: 24px; }
+  .hero { padding: 26px 24px; } .hero h1 { font-size: 52px; line-height: 49px; } :lang(zh) .hero h1 { line-height: 56px; } .hero p { font-size: 16px; line-height: 24px; }
+  .bin { width: 124px; right: 14px; bottom: 12px; }
+  .why:not([hidden]) { margin: 18px 18px 0; }
+  .tools { position: static; max-width: none; padding: 0 160px 60px 18px; }
+  .tools button, .tools a { padding: 0 13px; font-size: 14px; }
+}
+</style>
+</head>
+<body>
+<div class="why" role="status" hidden><span></span><button id="play"></button></div>
+<main class="desk">
+  <div class="middle">
+    <p class="printed" data-t="empty" aria-live="polite"></p>
+    <section class="sheet hero" data-name="hero"><h1 data-t="title"></h1><p data-t="lead"></p></section>
+    <section class="sheet inbox" data-name="inbox"><h2><button data-t="inbox"></button></h2><ul><li class="zero" data-t="zero"></li><li class="edge" aria-hidden="true"></li></ul></section>
+  </div>
+</main>
+
+<div class="tools">
+  <button class="main" id="clear"></button>
+  <button id="deal"></button>
+  <button id="sound" aria-pressed="true"></button>
+  <button id="motion" aria-pressed="true" hidden></button>
+  <button id="language"></button>
+  <a id="anywhere" hidden></a>
+  <a href="https://github.com/KunyQi/paperball">GitHub</a>
+</div>
+<p id="how" popover></p>
+
+<script type="module">
+import { crumple, wastebasket } from './src/index.js';
+const bookmark = ''; // build.mjs puts any-page.js here, as something one can drag to the bookmarks bar
+import { dice, kinds, mail } from './widgets.js';
+import { ACTS, BACKS, back, stage } from './clear.js';
+
+const words = {
+  en: {
+    title: 'Crumple anything.', lead: 'Click any sheet on this desk. It gets balled up and thrown in the bin. Click a ball in the bin and it comes back, creases and all. The desk is different every time.',
+    inbox: 'Inbox',
+    zero: 'No new mail. You beauty.', empty: 'She\'ll be right.', clear: 'Clear the desk', back: 'Put it all back', deal: 'Deal new ones', soundOn: 'Sound on', soundOff: 'Sound off', motionOn: 'Motion on', language: '中文', anywhere: 'Crumple any page', how: 'Drag this button to your bookmarks bar. On any page, click it there and throw things away. Esc puts them all back.',
+    whyCalm: 'Your system has animation effects switched off, so the paper only fades away here.', play: 'Crumple it anyway', whyBare: 'This browser cannot draw the crumpling (WebGL 2 is missing or switched off), so the paper only fades away.',
+    toss: 'Throw away: ', take: 'Take back: ',
+  },
+  zh: {
+    title: '什么都能揉。', lead: '点桌上任何一张纸，它会被揉成团，扔进纸篓。再点纸篓里的纸团，它会飞回来，带着折痕重新铺平。桌上的东西每次都不一样。',
+    inbox: '收件箱',
+    zero: '没有新邮件。先别高兴，等下就有。', empty: '做人呢，最重要的是开心', clear: '清空桌面', back: '全部放回来', deal: '换一批', soundOn: '声音：开', soundOff: '声音：关', motionOn: '动画：开', language: 'English', anywhere: '揉任何网页', how: '把这个按钮拖到书签栏，在别的网页上点它，就能把那个网页也揉了。按 Esc 全部还原。',
+    whyCalm: '你的系统关闭了动画效果，所以在这里点击，纸只会淡出。', play: '播放揉纸动画', whyBare: '这个浏览器画不出揉纸效果（WebGL 2 不可用或被关闭），所以纸只会淡出。',
+    toss: '扔掉：', take: '取回：',
+  },
+};
+
+const $ = selector => document.querySelector(selector);
+const inbox = $('.inbox'), still = matchMedia('(prefers-reduced-motion: reduce)');
+let pieces = []; // every sheet there is, on the desk or in the bin
+let text, playing = false, bare = false; // `playing` from the first piece of an act to the last, also while nothing moves
+let due = false; // the desk has to be laid out anew, as soon as nothing is on its way
+let moving = false; // whether a visitor whose system asks for less motion has asked for it here
+try { moving = localStorage.getItem('paperball-motion') === 'on'; } catch { /* storage is blocked: ask again next time */ }
+const gentle = () => still.matches && !moving;
+
+const bin = wastebasket({ sound: true, motion: moving, change: refresh, ready: false }); // it is got ready further down, after the desk
+bin.element.className = 'bin';
+
+const query = new URLSearchParams(location.search);
+const seed = Number(query.get('seed') ?? Math.floor(Math.random() * 2 ** 31)), roll = dice(seed); // ?seed=7 lays the same desk again
+const say = (...both) => both[document.documentElement.lang === 'zh' ? 1 : 0];
+const label = piece => (piece === inbox ? text.inbox : kinds[piece.dataset.name] ? say(...kinds[piece.dataset.name].name) : piece.querySelector('h1, strong').textContent);
+
+/** Makes a sheet something to click, and says so to a screen reader. */
+function offer(piece) {
+  // The inbox holds buttons of its own, so only its heading can be one.
+  const handle = piece === inbox ? piece.querySelector('button') : piece;
+  handle.setAttribute('aria-label', text.toss + label(piece));
+  if (piece !== inbox) { piece.tabIndex = 0; piece.setAttribute('role', 'button'); }
+  if (pieces.includes(piece)) return;
+  pieces.push(piece);
+  piece.addEventListener('click', event => { if (piece !== inbox || !event.target.closest('.row')) toss(piece); });
+  if (piece === inbox) return;
+  piece.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toss(piece); } });
+}
+
+function speak(language) {
+  text = words[language];
+  document.documentElement.lang = language;
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = text[node.dataset.t];
+  for (const [piece, thing] of small) thing.write();
+  // The rows stay the same elements: some may be in the bin.
+  const rows = document.createElement('ul'), list = $('.inbox ul');
+  rows.innerHTML = mail(dice(seed), say);
+  if (!list.querySelector('.row')) list.prepend(...rows.children);
+  else [...rows.querySelectorAll('.row')].forEach((row, i) => { list.querySelectorAll('.row')[i].innerHTML = row.innerHTML; });
+  for (const piece of [...middle.querySelectorAll('.hero, .row'), inbox, ...small.keys()]) offer(piece);
+  for (const entry of bin.thrown) entry.label = text.take + label(entry.element);
+  $('#language').textContent = text.language;
+  $('#anywhere').textContent = text.anywhere;
+  $('#how').textContent = text.how;
+  refresh();
+}
+
+const gone = piece => bin.has(piece); // the mail goes with the inbox
+const mostly = () => pieces.filter(gone).length > pieces.length / 2;
+const busy = () => bin.busy || playing;
+
+function refresh() {
+  document.body.classList.toggle('empty', pieces.length > 0 && pieces.every(gone));
+  $('#clear').textContent = mostly() ? text.back : text.clear;
+  $('#clear').disabled = $('#deal').disabled = busy();
+  $('#deal').textContent = text.deal;
+  $('#sound').textContent = bin.sound ? text.soundOn : text.soundOff;
+  $('#sound').setAttribute('aria-pressed', bin.sound);
+  $('.why').hidden = !gentle() && !bare;
+  $('.why span').textContent = gentle() ? text.whyCalm : text.whyBare;
+  $('#play').textContent = text.play;
+  $('#play').hidden = !gentle();
+  $('#motion').textContent = text.motionOn;
+  $('#motion').hidden = !still.matches || !moving;
+  if (due && !busy()) { due = false; arrange(); }
+}
+
+/** Where the small things lie. Nothing is on a grid: each finds itself a free spot near the middle, and then slips a little. */
+const GAP = 26, SLIP = 22; // pixels between two sheets; how far one may slip
+const small = new Map();   // sheet -> { place, x, y, w, h, down, write }, `down` while it lies on the desk
+const desk = $('.desk'), middle = $('.middle');
+let dealt = [], top = 1;   // kinds in the order they last turned up
+
+const wide = () => innerWidth > 1020;
+const ample = () => bin.element.offsetWidth > 200; // a large screen has a larger bin, and more on the desk
+/** Room for the first sheet and the whole inbox, also while some of it is in the bin. */
+const tall = () => $('.hero').offsetHeight + parseFloat(getComputedStyle(middle).rowGap) + Math.max(inbox.offsetHeight, 236);
+const floor = () => innerHeight - desk.getBoundingClientRect().top - scrollY - 88; // above the buttons
+
+/** Puts the first sheet and the inbox in the middle of the window. */
+function centre() {
+  bin.room = ample() ? 23 : 17;
+  const lanes = Math.floor((desk.clientWidth - 64 - middle.offsetWidth) / (290 + GAP)); // half of them go to the left
+  middle.style.setProperty('--across', `${Math.floor(lanes / 2) * (300 + GAP)}px`);
+  middle.style.setProperty('--down', `${Math.max(Math.round((floor() - 40 - tall()) / 2), 0)}px`);
+}
+
+/** The free part of the desk, and what may not be covered. */
+function room() {
+  const side = innerWidth > 620 ? 32 : 18, right = desk.clientWidth - side, bottom = floor();
+  const box = { x: middle.offsetLeft, y: middle.offsetTop, w: middle.offsetWidth, h: tall() };
+  if (!wide()) return { left: side, right, top: box.y + box.h + 28, bottom: Infinity, taken: [] };
+  return { left: side, right, top: 36, bottom, taken: [box, { x: right - bin.element.offsetWidth, y: bottom + 70 - bin.element.offsetHeight, w: bin.element.offsetWidth, h: 999 }] };
+}
+
+/** Whether a box lies in the free part of the desk, this far from all that is taken. */
+const free = ({ x, y, w, h }, { left, right, top, bottom, taken }, gap = 0) => x >= left && x + w <= right && y >= top && y + h <= bottom && !taken.some(t => x < t.x + t.w + gap && t.x < x + w + gap && y < t.y + t.h + gap && t.y < y + h + gap);
+
+/** A free spot for a sheet of this size, or null. Candidates are the corners that other sheets leave. */
+function spot({ w, h }, area) {
+  const { left, right, top, taken } = area;
+  const cx = middle.offsetLeft + middle.offsetWidth / 2, cy = middle.offsetTop + tall() / 2, xs = [left, right - w], ys = [top];
+  for (const t of taken) { xs.push(t.x + t.w + GAP, t.x - GAP - w, t.x, t.x + t.w - w); ys.push(t.y + t.h + GAP, t.y); }
+  let best = null, least = Infinity;
+  for (const x of xs) for (const y of ys) {
+    const cost = (wide() ? Math.hypot(x + w / 2 - cx, (y + h / 2 - cy) * 1.15) : y * 2) + roll() * 150;
+    if (cost < least && free({ x, y, w, h }, area, GAP)) { least = cost; best = { x, y }; }
+  }
+  for (let i = 0; best && i < 12; i++) {
+    const x = best.x + (roll() - .5) * 2 * SLIP, y = best.y + (roll() - .5) * 2 * SLIP;
+    if (free({ x, y, w, h }, area, GAP * .6)) { best = { x, y }; break; }
+  }
+  return best && { x: Math.round(best.x), y: Math.round(best.y) }; // on whole pixels the type stays sharp
+}
+
+function put(piece, { x, y }) {
+  const thing = small.get(piece);
+  Object.assign(thing, { x, y, down: true, stale: false });
+  thing.place.style.left = `${x}px`;
+  thing.place.style.top = `${y}px`;
+}
+const claimed = thing => thing.down || thing.kept; // `kept` marks a place that waits for its own sheet: nobody else should sit down there
+const besides = thing => [...small.values()].filter(other => other !== thing && claimed(other));
+/** On a narrow screen the desk grows with what lies on it. While things come back it never shrinks, or the page would jump. */
+function stretch(least = 0) {
+  const there = [...small.values()].filter(claimed);
+  desk.style.height = wide() ? '' : `${Math.max(least, Math.max(middle.offsetTop + middle.offsetHeight, ...there.map(t => t.y + t.h)) + (innerWidth > 620 ? 230 : 28))}px`;
+}
+
+/** Makes one small thing, out of sight. */
+function make(kind) {
+  const piece = document.createElement('section'), { cut, torn, flat, make: html } = kinds[kind], own = roll.between(1, 1e9);
+  piece.className = `sheet small ${kind}${cut ? ' cut' : ''}${torn ? ' torn' : ''}${flat ? ' flat' : ''}`;
+  piece.dataset.name = kind;
+  piece.style.cssText = `visibility:hidden;--tilt:${((roll() < .5 ? -1 : 1) * (flat ? roll() : .8 + roll() * 3.4)).toFixed(2)}deg`;
+  const place = Object.assign(document.createElement('div'), { className: 'place' }), thing = { place, down: false, write: () => { piece.innerHTML = html(dice(own), say); } };
+  thing.write();
+  place.append(piece);
+  desk.append(place);
+  small.set(piece, thing);
+  return piece;
+}
+const size = piece => Object.assign(small.get(piece), { w: piece.offsetWidth, h: piece.offsetHeight });
+
+/** Draws new things from the bag and finds places for them, as if everything in `leaving` were gone. */
+function deal(leaving = []) {
+  const area = room(), fresh = [], wanted = query.get('hand')?.split(',');
+  area.taken.push(...[...small].filter(([piece, thing]) => thing.down && !leaving.includes(piece)).map(([, thing]) => thing));
+  const many = wanted?.length ?? (wide() ? (ample() ? 18 : 12) : 6);
+  const all = Object.keys(kinds).filter(kind => kind !== 'code'), seen = [...small.keys()].map(piece => piece.dataset.name), staying = [...small].filter(([piece, thing]) => thing.down && !leaving.includes(piece)).map(([piece]) => piece.dataset.name);
+  // What has not been seen for the longest time comes first, so nothing turns up twice while there is something else.
+  if (all.every(kind => dealt.includes(kind))) dealt = dealt.slice(-many);
+  const fair = [...roll.some(all.filter(kind => !dealt.includes(kind)), 99), ...dealt].filter(kind => !staying.includes(kind)), late = new Set(dealt);
+  const drawn = [];
+  for (const kind of wanted ?? [...(seen.includes('code') ? [] : ['code']), ...fair]) {
+    if (drawn.length >= many + (wanted ? 0 : 4)) break; // a few to spare, for the gaps that are left
+    drawn.push(make(kind));
+  }
+  drawn.forEach(size);
+  // Large things are harder to place later on, so they tend to go first. Tend to: a small desk would only ever hold the largest.
+  const bulk = new Map(drawn.map(piece => { const { w, h } = small.get(piece), kind = piece.dataset.name; return [piece, (kind === 'code' ? 1e9 : w * h * (.3 + roll())) - late.has(kind) * 1e6]; }));
+  drawn.sort((a, b) => bulk.get(b) - bulk.get(a));
+  for (const piece of drawn) {
+    const place = fresh.length < many && spot(small.get(piece), area);
+    if (!place) { small.get(piece).place.remove(); small.delete(piece); continue; }
+    put(piece, place);
+    area.taken.push(small.get(piece));
+    fresh.push(piece);
+    if (piece.dataset.name !== 'code') dealt = [...dealt.filter(kind => kind !== piece.dataset.name), piece.dataset.name];
+    offer(piece);
+  }
+  stretch();
+  return fresh;
+}
+
+/** Slides a new sheet in from beyond the edge of the desk, the way one is dealt a card. */
+function arrive(piece, way = roll() * Math.PI) {
+  piece.style.visibility = '';
+  if (gentle()) return null;
+  const { place, y, h } = small.get(piece), far = Math.max(h + y, 260) + 80; // from the far side of the desk
+  place.style.zIndex = ++top;
+  return place.animate([
+    { translate: `${Math.cos(way) * far * .6}px ${-far}px`, rotate: `${(roll() - .5) * 70}deg`, easing: 'cubic-bezier(.16,.84,.3,1)' },
+    { translate: '0 0', rotate: '0deg' },
+  ], { duration: 420 + roll() * 200 }).finished;
+}
+
+/** How many square pixels two boxes share. */
+const hit = (a, b) => Math.max(Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x), 0) * Math.max(Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y), 0);
+
+/** Whether a sheet still fits where it lay. Once the desk is `stale` the window may be smaller, or what the sheet says longer. */
+const fits = (thing, area) => !thing.stale || free(thing, area);
+
+/** Where a sheet hides the least of `others`, for a desk without a free spot. It stays in the window and off all else in `taken`, if it can. */
+function squeeze({ w, h }, area, others) {
+  let place = null, least = Infinity;
+  for (let i = 0; i < 200 && least; i++) {
+    const here = { x: Math.round(area.left + roll() * Math.max(area.right - area.left - w, 0)), y: Math.round(area.top + roll() * Math.max(Math.min(area.bottom, 2000) - area.top - h, 0)), w, h };
+    const hidden = area.taken.reduce((sum, other) => sum + hit(here, other) * (others.includes(other) ? 1 : 1000), 0);
+    if (hidden < least) { least = hidden; place = here; }
+  }
+  return place;
+}
+
+/** Room for a sheet that comes back: where it was, or else the best free spot, or on top of the others where it hides least. */
+function seat(piece) {
+  const thing = small.get(piece), area = room(), others = besides(thing);
+  size(piece);
+  const same = thing.kept || (fits(thing, area) && !others.some(other => hit(thing, other))); // whoever lies on a kept place had nowhere else to go
+  area.taken.push(...others);
+  if (thing.kept || !same) thing.place.style.zIndex = ++top;
+  put(piece, same ? thing : spot(thing, area) ?? squeeze(thing, area, others));
+  stretch(desk.offsetHeight);
+}
+
+/** Lays everything out anew, for a window of another size or a language that takes more room. */
+function arrange() {
+  centre();
+  for (const thing of small.values()) Object.assign(thing, { stale: true, kept: false }); // until it is put somewhere again
+  const area = room(), down = [...small.keys()].filter(piece => small.get(piece).down);
+  down.forEach(size);
+  down.sort((a, b) => small.get(b).w * small.get(b).h - small.get(a).w * small.get(a).h);
+  // They were dealt for another window, so they may not all fit. Of a few tries the one that leaves the fewest over is taken.
+  let places, over;
+  for (let i = 0; i < 12 && over?.length !== 0; i++) {
+    const taken = [...area.taken], found = new Map(), left = [];
+    for (const piece of down) {
+      const { w, h } = small.get(piece), place = spot({ w, h }, { ...area, taken });
+      if (place) { found.set(piece, place); taken.push({ ...place, w, h }); } else left.push(piece);
+    }
+    if (!over || left.length < over.length) { places = found; over = left; }
+  }
+  for (const [piece, place] of places) put(piece, place);
+  for (const piece of over) small.get(piece).down = false;
+  over.forEach(seat); // like sheets that come back to a full desk
+  stretch();
+}
+
+/** Everything on the desk goes the same way. The small things lie loose; a mail leaves a gap, which the list closes. */
+function toss(piece, how) {
+  const thing = small.get(piece), item = piece.closest('li'), options = { ...how, label: text.take + label(piece), slot: item, keep: !thing || piece.dataset.name === 'code' };
+  if (thing) Object.assign(options, {
+    remove: () => { thing.down = false; },
+    restore: () => { seat(piece); },
+    gone: () => { pieces = pieces.filter(other => other !== piece); thing.place.remove(); small.delete(piece); },
+  });
+  if (item) Object.assign(options, { remove: () => { item.hidden = true; }, restore: () => { item.hidden = false; } });
+  const entry = bin.toss(piece, options);
+  entry.landed.then(({ ball }) => { bare = ball.state === 'faded' && !gentle() && !document.hidden; refresh(); });
+  return entry;
+}
+
+const pause = ms => new Promise(done => setTimeout(done, ms));
+const shown = []; // the acts of late, so that none comes again soon
+/** Sets the scene for `stage` or `back`. ?act=sweep,fan always plays these. */
+function direct(make, names, list, most) {
+  const luck = dice(Math.floor(Math.random() * 2 ** 31)), mouth = bin.element.getBoundingClientRect();
+  // A mail in the bin has no place in the list, but the inbox has.
+  const pieces = list.map(piece => { const { left: x, top: y, width: w, height: h } = (piece.closest('li[hidden]') ? inbox : piece).getBoundingClientRect(), inside = piece !== inbox && inbox.contains(piece) ? list.indexOf(inbox) : -1; return { x, y, w, h, ...(inside >= 0 && { inside }) }; });
+  const { act, cues } = gentle()
+    ? { act: 'plain', cues: list.map((_, piece) => ({ piece, at: piece * 30 })) } // they only fade: nothing to stage
+    : make({ act: query.get('act')?.split(',').find(name => names.includes(name)), avoid: shown, pieces, bin: { x: mouth.left + mouth.width / 2, y: mouth.top + mouth.height * .1 }, window: [innerWidth, innerHeight], roll: luck, most });
+  shown.push(act);
+  if (shown.length > 9) shown.shift(); // both kinds take turns here, so the last four or five of each
+  window.lastAct = act;
+  return { luck, cues: cues.map(cue => ({ ...cue, piece: list[cue.piece] })) };
+}
+/** Calls `start` at the time of each cue. After a hold-up they do not all go at once. */
+async function perform(cues, start) {
+  const begin = performance.now();
+  for (const [i, cue] of cues.entries()) {
+    if (i) await pause(Math.max(begin + cue.at - performance.now(), 8));
+    start(cue);
+  }
+}
+/** Nobody can press the buttons until all of it is over. */
+async function play(show) {
+  playing = true;
+  refresh();
+  try { await show(); } finally { playing = false; refresh(); }
+}
+
+/** Throws what the cue says, unless it has gone already: with the inbox, or because somebody was quicker. */
+const fling = ({ piece, pace, flight }) => (gone(piece) ? null : toss(piece, { pace, flight }));
+
+$('#clear').addEventListener('click', () => play(async () => {
+  const under = [];
+  if (!mostly()) {
+    const { cues } = direct(stage, ACTS, pieces.filter(piece => !gone(piece)));
+    await perform(cues, cue => under.push(fling(cue)?.landed));
+    return void await Promise.all(under);
+  }
+  const entries = bin.thrown, area = room();
+  // Whatever order they come in, each sheet gets its old place. If two had the same one, it belongs to the later one.
+  for (const { element } of [...entries].reverse()) {
+    const thing = small.get(element);
+    if (thing) thing.kept = fits(size(element), area) && !besides(thing).some(other => hit(thing, other));
+  }
+  const { cues } = direct(back, BACKS, entries.map(entry => entry.element)), whose = new Map(entries.map(entry => [entry.element, entry]));
+  await perform(cues, ({ piece }) => under.push(whose.get(piece).back()));
+  await Promise.all(under);
+  for (const thing of small.values()) thing.kept = false;
+}));
+$('#deal').addEventListener('click', () => play(async () => {
+  const old = [...small.keys()].filter(piece => small.get(piece).down && piece.dataset.name !== 'code');
+  const places = new Map(old.map(piece => [piece, { ...small.get(piece) }])), lifted = new Map();
+  const { cues } = direct(stage, ACTS, old, 1700), act = window.lastAct, fresh = deal(old);
+  const { luck, cues: coming } = direct(back, BACKS, fresh, 1500);
+  window.lastAct = act;
+  for (const piece of old) { let go; const promise = new Promise(done => { go = done; }); lifted.set(piece, { promise, go }); }
+  const side = luck() < .5 ? luck() * Math.PI : undefined; // dealt by one hand, or from everywhere
+  const arrivals = [];
+  await Promise.all([
+    perform(cues, cue => {
+      const entry = fling(cue) ?? bin.thrown.find(({ element }) => element === cue.piece); // somebody may have been quicker
+      Promise.resolve(entry?.lifted).then(lifted.get(cue.piece).go);
+    }),
+    // A new sheet waits for those that lie below it.
+    perform(coming, ({ piece }) => {
+      const { x, y, w, h } = small.get(piece), below = old.filter(other => { const t = places.get(other); return x < t.x + t.w && t.x < x + w && y < t.y + t.h && t.y < y + h; });
+      arrivals.push(Promise.all(below.map(other => lifted.get(other).promise)).then(() => arrive(piece, side === undefined ? undefined : side + (luck() - .5) * .5)));
+    }),
+  ]);
+  await Promise.all([...arrivals, ...[...lifted.values()].map(({ promise }) => promise)]);
+}));
+$('#sound').addEventListener('click', () => { bin.sound = !bin.sound; refresh(); });
+function move(on) {
+  moving = bin.motion = on;
+  try { localStorage.setItem('paperball-motion', on ? 'on' : 'off'); } catch { /* it still holds until the page closes */ }
+  refresh();
+}
+$('#play').addEventListener('click', () => {
+  move(true);
+  const first = pieces.findLast(piece => !gone(piece));
+  if (first) toss(first); // show at once what was asked for
+});
+$('#motion').addEventListener('click', () => move(false));
+if (bookmark && matchMedia('(hover: hover)').matches) Object.assign($('#anywhere'), { hidden: false, href: bookmark });
+$('#anywhere').addEventListener('click', event => {
+  event.preventDefault();
+  const { left, top } = $('#anywhere').getBoundingClientRect();
+  $('#how').style.cssText = `left:${left}px;bottom:${innerHeight - top + 10}px`;
+  $('#how').togglePopover();
+});
+still.addEventListener('change', refresh);
+$('#language').addEventListener('click', () => { due = true; speak(say('zh', 'en')); }); // which refreshes
+let width = innerWidth, height = innerHeight, later;
+addEventListener('resize', () => {
+  clearTimeout(later);
+  later = setTimeout(() => {
+    due ||= innerWidth !== width || (wide() && innerHeight !== height); // on a phone the address bar comes and goes
+    [width, height] = [innerWidth, innerHeight];
+    refresh();
+  }, 120);
+});
+
+speak(navigator.language.startsWith('zh') ? 'zh' : 'en');
+centre();
+const quiet = query.has('still') || gentle(); // ?still leaves the desk alone
+const hand = roll.some(deal(), 99), laid = Promise.all(hand.map(async (piece, i) => {
+  if (quiet) { piece.style.visibility = ''; return; }
+  await pause(i * 70);
+  await arrive(piece);
+}));
+play(() => laid); // a sheet that is still to come cannot be thrown yet
+
+// Nobody clicks a page that does not say what it does, so one sheet goes first.
+if (!quiet) {
+  const wait = setTimeout(() => { if (!document.hidden) toss(hand.find(piece => piece.dataset.name !== 'code')); }, 2400);
+  for (const kind of ['pointerdown', 'keydown']) addEventListener(kind, () => clearTimeout(wait), { once: true });
+}
+
+/**
+ * Shows one of everything outside the window, so that nothing on the desk is new to the browser or to the library when it
+ * matters. A browser builds other programs for a solid ground than for a clear one, and others again where there are curves.
+ */
+async function showAll() {
+  const frame = () => new Promise(requestAnimationFrame), backstage = document.body.appendChild(document.createElement('div'));
+  backstage.className = 'backstage';
+  backstage.inert = true;
+  const curve = '<svg width="20" height="20"><path d="M2 9C5 1 9 17 18 4L12 18z"/></svg>';
+  for (const [kind, { make: html, cut, torn, flat }] of Object.entries(kinds)) {
+    while (busy()) await pause(100);
+    const some = [1, 2].map(n => `<section class="sheet small ${kind}${cut ? ' cut' : ''}${torn ? ' torn' : ''}${flat ? ' flat' : ''}" style="--tilt:2deg">${html(dice(n), say)}</section>`).join('');
+    backstage.innerHTML = [some, some + curve, some, some + curve].map(inside => `<div>${inside}</div>`).join('');
+    await frame();
+    await frame();
+  }
+  while (busy()) await pause(100);
+  const box = inbox.cloneNode(true);
+  for (const part of box.querySelectorAll('[data-name], [data-t]')) for (const name of ['data-name', 'data-t']) part.removeAttribute(name);
+  box.style.width = '480px';
+  backstage.replaceChildren(document.createElement('div'));
+  backstage.firstChild.append(box);
+  await Promise.all([...box.querySelectorAll('li')].map(part => part.animate({ translate: ['0 9.3px', '0 0'], display: ['block', 'block'] }, 200).finished));
+  await frame();
+  backstage.remove();
+}
+if (!gentle()) laid.then(showAll).then(() => bin.prepare());
+window.crumple = crumple;
+window.bin = bin; // to play with in the console
+</script>
+</body>
+</html>

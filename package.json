@@ -1,0 +1,53 @@
+{
+  "name": "paperball",
+  "version": "0.1.0",
+  "description": "Confetti is for finishing something. This is for throwing it away: whatever you delete crumples like real paper, lands in a bin, and comes back with a click.",
+  "keywords": [
+    "delete",
+    "undo",
+    "trash",
+    "wastebasket",
+    "crumple",
+    "paper",
+    "animation",
+    "micro-interaction",
+    "list-animation",
+    "toast",
+    "physics",
+    "webgl",
+    "webgl2",
+    "ui",
+    "vanilla-js"
+  ],
+  "homepage": "https://kunyqi.github.io/paperball/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KunyQi/paperball.git"
+  },
+  "bugs": "https://github.com/KunyQi/paperball/issues",
+  "license": "MIT",
+  "author": "KunyQi",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/paperball.d.ts",
+      "default": "./dist/paperball.js"
+    }
+  },
+  "types": "./dist/paperball.d.ts",
+  "files": [
+    "dist/paperball.js",
+    "dist/paperball.d.ts",
+    "dist/any-page.js"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "prepare": "node build.mjs",
+    "start": "node test/serve.mjs 5178",
+    "test": "node build.mjs && node test/check.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}
