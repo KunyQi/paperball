@@ -1,10 +1,12 @@
 <h1 align="center">paperball</h1>
 
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
+
 <p align="center">Confetti is for finishing something. This is for throwing it away.</p>
 
 <p align="center"><a href="https://kunyqi.github.io/paperball/"><img src="docs/paperball.webp" width="830" alt="A cookie banner is crumpled into a paper ball and thrown into a wire bin, then a whole desk of papers follows. All of them come back and unfold, creases and all, and new things are dealt onto the desk."></a></p>
 
-<p align="center"><b><a href="https://kunyqi.github.io/paperball/">Try it: everything on that page can be thrown away</a></b> · <a href="README.zh-CN.md">中文</a></p>
+<p align="center"><b><a href="https://kunyqi.github.io/paperball/">Try it: everything on that page can be thrown away</a></b></p>
 
 ```js
 import { wastebasket } from 'paperball'
@@ -27,14 +29,16 @@ It does one thing. It is no animation library, there are no other materials and 
 ## Install
 
 ```sh
-npm install paperball
+npm install --allow-remote=root https://kunyqi.github.io/paperball/paperball.tgz
 ```
+
+It is not in the npm registry yet, and npm 12 only installs from an address when told to. Your lock file records which build you got.
 
 Or without a build step:
 
 ```html
 <script type="module">
-  import { wastebasket } from 'https://esm.sh/paperball'
+  import { wastebasket } from 'https://kunyqi.github.io/paperball/paperball.js'
 </script>
 ```
 

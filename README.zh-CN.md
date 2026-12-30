@@ -1,10 +1,12 @@
 <h1 align="center">paperball</h1>
 
+<p align="center"><a href="README.md">English</a> · <b>简体中文</b></p>
+
 <p align="center">庆祝完成，撒彩纸；扔掉东西，用纸团。</p>
 
 <p align="center"><a href="https://kunyqi.github.io/paperball/"><img src="docs/paperball.zh.webp" width="830" alt="一个隐私弹窗被揉成纸团扔进铁丝纸篓，接着整张桌面的纸都飞了进去。随后它们全部飞回来，带着折痕重新铺平，桌上又换了两批新东西。"></a></p>
 
-<p align="center"><b><a href="https://kunyqi.github.io/paperball/">打开试试：那个页面上的纸都能扔</a></b> · <a href="README.md">English</a></p>
+<p align="center"><b><a href="https://kunyqi.github.io/paperball/">打开试试：那个页面上的纸都能扔</a></b></p>
 
 ```js
 import { wastebasket } from 'paperball'
@@ -27,14 +29,16 @@ bin.toss(row)               // 你的元素被揉成团扔进去，列表自动�
 ## 安装
 
 ```sh
-npm install paperball
+npm install --allow-remote=root https://kunyqi.github.io/paperball/paperball.tgz
 ```
+
+它还没有上架 npm。从网址安装时，npm 12 要加上这个参数才允许。装到的是哪一版，会记在你的 lock 文件里。
 
 不用打包工具也行：
 
 ```html
 <script type="module">
-  import { wastebasket } from 'https://esm.sh/paperball'
+  import { wastebasket } from 'https://kunyqi.github.io/paperball/paperball.js'
 </script>
 ```
 

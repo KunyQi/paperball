@@ -43,7 +43,7 @@
   ],
   "scripts": {
     "build": "node build.mjs",
-    "prepare": "node build.mjs",
+    "prepack": "node build.mjs",
     "start": "node test/serve.mjs 5178",
     "test": "node build.mjs && node test/check.mjs"
   },
