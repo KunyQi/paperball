@@ -1,5 +1,6 @@
 // Drives the library and the demo in a real browser. node test/check.mjs [part of a job's name]
 import * as playwright from 'playwright-core';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -17,16 +18,25 @@ mkdirSync('test/out', { recursive: true });
 const server = await serve(), elsewhere = await serve(); // a second origin that sends no CORS headers
 // BROWSER: msedge (installed on every Windows machine), or chromium, firefox, webkit from `npx playwright-core install`.
 const engine = process.env.BROWSER ?? 'msedge', blink = engine === 'msedge' || engine === 'chromium';
+const CI = !!process.env.CI, patience = CI ? 5 : 1; // machines for rent draw without a graphics card and take their time
 const browser = await playwright[blink ? 'chromium' : engine].launch({
   channel: engine === 'msedge' ? 'msedge' : undefined,
   args: !blink ? [] : ['--disable-lcd-text', ...(process.platform === 'win32' ? ['--enable-gpu', '--use-angle=d3d11'] : ['--enable-unsafe-swiftshader'])],
+  firefoxUserPrefs: { 'webgl.force-enabled': true },
 });
 let failed = 0;
+{ // which machine this is, for whoever reads the log
+  const page = await browser.newPage();
+  console.log(engine, browser.version(), await page.evaluate(() => { const gl = document.createElement('canvas').getContext('webgl2'), info = gl?.getExtension('WEBGL_debug_renderer_info'); return gl ? gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) : 'no WebGL 2'; }));
+  await page.close();
+}
 const ok = (name, pass, detail = '') => { if (!pass) failed++; console.log(`${pass ? 'PASS' : 'FAIL'} ${name}${detail === '' ? '' : `  (${detail})`}`); };
 
+const opened = new AsyncLocalStorage(); // what a job opens is closed when it ends, or its pages go on drawing
 async function open(url, options = {}, before) {
-  const page = await (await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 }, ...options })).newPage();
-  page.setDefaultTimeout(9000);
+  const context = await browser.newContext({ locale: 'en-US', viewport: { width: 1280, height: 800 }, ...options }), page = await context.newPage();
+  opened.getStore().push(context);
+  page.setDefaultTimeout(9000 * patience);
   page.problems = [];
   page.on('pageerror', e => page.problems.push(e.message));
   page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') page.problems.push(m.text()); });
@@ -47,7 +57,7 @@ const compare = (page, a, b) => page.evaluate(async ([a, b]) => {
 
 // The desk is different every time. HAND always holds the same few things, DESK is one of the full ones.
 const DESK = '/?still&seed=1', HAND = `${DESK}&hand=cookie,fine,meeting,note,code`;
-const idle = page => page.waitForFunction(() => !document.querySelector('#clear').disabled, null, { timeout: 15000 });
+const idle = page => page.waitForFunction(() => !document.querySelector('#clear').disabled, null, { timeout: 15000 * patience });
 
 /** Runs in the page. What lies on the desk, and what is wrong with where it lies. Tilted sheets may touch by a corner. */
 function layout() {
@@ -177,9 +187,9 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     await page.click('#clear');
     await page.waitForFunction(() => document.body.classList.contains('empty') && !document.querySelector('#clear').disabled);
     const stats = await page.evaluate(() => { const s = [...window.work].sort((a, b) => a - b), g = [...window.gaps].sort((a, b) => a - b); return { frames: s.length, median: s[s.length >> 1], p95: s[Math.floor(s.length * .95)], max: s.at(-1), gap: g[g.length >> 1], gap95: g[Math.floor(g.length * .95)], missed: g.reduce((n, v) => n + Math.max(Math.round(v / g[g.length >> 1]) - 1, 0), 0) / g.length }; });
-    const budget = process.env.CI ? 60 : 1000 / 240; // shared runners draw without a graphics card
+    const budget = CI ? 60 : 1000 / 240; // shared runners draw without a graphics card
     ok(`clearing ${sheets} sheets takes under ${budget.toFixed(1)} ms per frame, enough for 240 a second`, stats.p95 < budget, `${stats.frames} frames, work per frame: median ${stats.median.toFixed(1)} ms, p95 ${stats.p95.toFixed(1)} ms, worst ${stats.max.toFixed(1)} ms; frame gap median ${stats.gap.toFixed(1)}, p95 ${stats.gap95.toFixed(1)} ms`);
-    if (!process.env.CI) ok('hardly a frame is missed at the rate of this screen', stats.missed < .02, `${(1000 / stats.gap).toFixed()} Hz, ${(stats.missed * 100).toFixed(1)} % missed`);
+    if (!CI) ok('hardly a frame is missed at the rate of this screen', stats.missed < .02, `${(1000 / stats.gap).toFixed()} Hz, ${(stats.missed * 100).toFixed(1)} % missed`);
     await page.click('#clear');
     await page.waitForFunction(() => !window.bin.element.shadowRoot.querySelector('.pile button:not([inert])') && !document.querySelector('#clear').disabled);
     ok('put it all back returns every sheet', await page.evaluate(() => [...document.querySelectorAll('[data-name]')].every(p => p.checkVisibility({ visibilityProperty: true }))));
@@ -538,7 +548,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
   },
   async 'desk: cleared before the last sheet has come'() {
     const page = await open(`${server.url}/?seed=3&act=rush,burst`, { viewport: { width: 2560, height: 1300 } }); // many sheets, so the last is long in coming
-    await page.waitForFunction(() => { const button = document.querySelector('#clear'), ready = !button.disabled; button.click(); return ready; }, null, { timeout: 15000 }); // at the very first moment it works
+    await page.waitForFunction(() => { const button = document.querySelector('#clear'), ready = !button.disabled; button.click(); return ready; }, null, { timeout: 15000 * patience }); // at the very first moment it works
     await page.waitForTimeout(100); await idle(page);
     await page.click('#clear'); await page.waitForTimeout(100); await idle(page);
     const lost = await page.evaluate(() => [...document.querySelectorAll('.place > .sheet')].filter(e => !e.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map(e => e.dataset.name));
@@ -598,7 +608,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
   async 'nothing hangs in the air in the bin'() {
     const page = await open(`${server.url}${DESK}&act=marksman`), sheets = await page.locator('[data-name]').count();
     await page.click('#clear');
-    await page.waitForFunction(n => window.bin.element.shadowRoot.querySelectorAll('.pile button:not([inert])').length === n && !document.querySelector('#clear').disabled, sheets, { timeout: 25000 });
+    await page.waitForFunction(n => window.bin.element.shadowRoot.querySelectorAll('.pile button:not([inert])').length === n && !document.querySelector('#clear').disabled, sheets, { timeout: 25000 * patience });
     /** Waits until all lie still, then lowers each ball a little: whatever then touches nothing was hanging in the air. */
     const hanging = () => page.evaluate(async () => {
       const buttons = () => [...window.bin.element.shadowRoot.querySelectorAll('.pile button:not([inert])')];
@@ -707,7 +717,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     await page.evaluate(() => window.entry.landed);
     await page.locator('.pile button:not([inert])').hover(); await page.waitForTimeout(2600);
     const held = await page.evaluate(() => [window.first, window.bin.element.hidden, window.lost.length].join());
-    await page.mouse.move(5, 5); await page.waitForFunction(() => window.bin.element.hidden, null, { timeout: 5000 });
+    await page.mouse.move(5, 5); await page.waitForFunction(() => window.bin.element.hidden, null, { timeout: 5000 * patience });
     ok('bin: with a time to linger it comes, waits while pointed at, and goes', held === 'true,false,0' && await page.evaluate(() => window.lost.join() === 'one' && document.querySelectorAll('#plain li').length === 3), held);
     ok('bin: no errors', !page.problems.filter(p => !p.includes('404')).length, page.problems.join(' | '));
   },
@@ -937,11 +947,14 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     ok('dist/demo.html works from a double click', !page.problems.length, page.problems.join(' | '));
   },
 };
-// Speed is measured on its own, before the other pages compete for the machine.
-const [speed] = Object.keys(jobs).filter(name => name.includes('speed'));
-const run = async name => { try { await jobs[name](); } catch (error) { ok(name, false, error.message.split('\n')[0]); } };
+// Speed is measured on its own, before the other pages compete for the machine. Those take turns, a few at a time.
+const [speed] = Object.keys(jobs).filter(name => name.includes('speed')), queued = Object.keys(jobs).filter(name => name !== speed && name.includes(only));
+const run = name => opened.run([], async () => {
+  try { await jobs[name](); } catch (error) { ok(name, false, error.message.split('\n')[0]); }
+  for (const context of opened.getStore()) await context.close();
+});
 if (speed.includes(only)) await run(speed);
-await Promise.all(Object.keys(jobs).filter(name => name !== speed && name.includes(only)).map(run));
+await Promise.all(Array.from({ length: CI ? 2 : 5 }, async () => { while (queued.length) await run(queued.shift()); }));
 await browser.close(); server.close(); elsewhere.close();
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exitCode = failed ? 1 : 0;
