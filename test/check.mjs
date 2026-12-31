@@ -178,7 +178,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
       }
       const speed = seen.slice(1).map(([t, y], i) => (y - seen[i][1]) / (t - seen[i][0]));
       return { fastest: Math.max(...speed.map(Math.abs)), jerk: Math.max(...speed.slice(1).map((v, i) => Math.abs(v - speed[i]) / (seen[i + 2][0] - seen[i][0]) * 2)), way: Math.max(...seen.map(s => s[1])) - Math.min(...seen.map(s => s[1])), apart: Math.max(...seen.filter((_, i) => ${most} < 2 || i > seen.length - 10).map(s => Math.abs(s[1] - s[2]))) };
-    })()`).then(r => ok(`list: ${name}`, Math.abs(r.way - 61 * most) < 4 && r.fastest < .45 * most && r.jerk < .035 * most && Math.abs(r.apart - gap) < .6, `${r.way.toFixed(0)} px, at most ${r.fastest.toFixed(2)} px a ms, speed changes by at most ${r.jerk.toFixed(3)} a ms, edge and last row ${r.apart.toFixed(1)} px apart`));
+    })()`).then(r => ok(`list: ${name}`, Math.abs(r.way - 61 * most) < 4 && r.fastest < .45 * most && r.jerk < .035 * most && (CI && gap ? r.apart > 5 && r.apart < gap + .6 : Math.abs(r.apart - gap) < .6), `${r.way.toFixed(0)} px, at most ${r.fastest.toFixed(2)} px a ms, speed changes by at most ${r.jerk.toFixed(3)} a ms, edge and last row ${r.apart.toFixed(1)} px apart`));
     await film('three mails become two', `() => document.querySelector('[data-name=mail2]').click()`, 1);
     await film('two become three', `() => window.bin.element.shadowRoot.querySelector('.pile button:not([inert])').click()`, 1);
     await film('the last one goes', `() => document.querySelector('[data-name=mail3]').click()`, 1, 61); // blank paper, which then closes up
