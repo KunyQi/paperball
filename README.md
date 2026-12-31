@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/d85cec4a-ccb2-46ce-b18c-c2c13e69154e
-
 <h1 align="center">paperball</h1>
 
 <p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
@@ -11,6 +7,8 @@ https://github.com/user-attachments/assets/d85cec4a-ccb2-46ce-b18c-c2c13e69154e
 <p align="center"><a href="https://kunyqi.github.io/paperball/"><img src="docs/paperball.webp" width="830" alt="A cookie banner is crumpled into a paper ball and thrown into a wire bin. A whole desk of papers follows, comes back and unfolds."></a></p>
 
 <p align="center"><a href="https://kunyqi.github.io/paperball/">Demo</a></p>
+
+https://github.com/user-attachments/assets/d85cec4a-ccb2-46ce-b18c-c2c13e69154e
 
 ```js
 import { wastebasket } from 'paperball'

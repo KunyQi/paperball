@@ -8,6 +8,8 @@
 
 <p align="center"><a href="https://kunyqi.github.io/paperball/">演示</a></p>
 
+https://github.com/user-attachments/assets/d85cec4a-ccb2-46ce-b18c-c2c13e69154e
+
 ```js
 import { wastebasket } from 'paperball'
 
