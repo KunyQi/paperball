@@ -25,7 +25,7 @@
     "url": "git+https://github.com/KunyQi/paperball.git"
   },
   "bugs": "https://github.com/KunyQi/paperball/issues",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "KunyQi",
   "type": "module",
   "sideEffects": false,

@@ -71,7 +71,7 @@ function squeeze(code) {
   return out;
 }
 
-const { version } = JSON.parse(read('package.json')), small = `/*! paperball ${version}, MIT, https://github.com/KunyQi/paperball */\n${squeeze(library)}\n`;
+const { version } = JSON.parse(read('package.json')), small = `/*! paperball ${version}, Copyright (c) 2026 KunyQi, SPDX-License-Identifier: LicenseRef-MITNC-1.1, https://github.com/KunyQi/paperball */\n${squeeze(library)}\n`;
 writeFileSync(new URL('dist/paperball.js', import.meta.url), small);
 
 const uses = "import { wastebasket } from './src/index.js';\nimport { show } from './src/hide.js';", script = read('any-page.js');
