@@ -148,7 +148,7 @@ ball.undo()         // 飞回来，重新铺平
 - 没有背景色的文字，会放在和页面背景同色的纸上。
 - 其他网站的图片，如果对方不允许读取（CORS），纸上那一块会是空白；`<iframe>` 里的内容也一样。
 - 如果页面的安全策略禁止 `data:` 图片，文字和色块会用一种较简单的方式画出来。如果禁止从 `blob:` 地址启动线程（加上 `worker-src blob:` 就能放行），就由页面自己来算：样子不变，但电脑忙的时候可能掉帧。
-- 目前在 Chromium 上开发和测试。React 的例子还没有在真正的 React 里跑过，只用一个更新方式相同的列表测过。如果在你的浏览器或框架里不对，欢迎提 issue。
+- 每次改动都在 Chromium、Firefox 和 WebKit（Safari 的内核）上测试过。还没有人在真正的 Mac 或 iPhone 上试过。React 的例子还没有在真正的 React 里跑过，只用一个更新方式相同的列表测过。如果在你的浏览器或框架里不对，欢迎提 issue。
 
 ## 原理
 
@@ -165,7 +165,7 @@ ball.undo()         // 飞回来，重新铺平
 ```sh
 npm install
 npm start       # 演示页：http://127.0.0.1:5178
-npm test        # 默认用 Microsoft Edge；设置 BROWSER=chromium、firefox 或 webkit 可换成 Playwright 自带的浏览器
+npm test        # 默认用 Microsoft Edge；设置 BROWSER=chromium、firefox 或 webkit 可换成 Playwright 自带的浏览器，PART=2/6 只跑其中六分之一
 ```
 
 测试守住这几条：240 Hz 下每一帧形状都是新的，普通屏幕上文字清晰，没有两个一样的纸团，列表收拢时没有哪条边会跳。`test/frames.mjs` 统计漏掉的帧并列出当时在运行什么，`test/film.mjs` 可以把动画逐帧排开，`test/desk.mjs` 给几张随机桌面拍照，`test/record.mjs` 用来录制最上面的动图。

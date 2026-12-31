@@ -148,7 +148,7 @@ On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page
 - Words without a background of their own are put on paper in the colour of the page behind them.
 - Images from another site are left blank on the paper unless that site allows them to be read (CORS). The same goes for the contents of an `<iframe>`.
 - If a page's security policy forbids `data:` images, the words and boxes are drawn in a simpler way. If it forbids threads from a `blob:` address (`worker-src blob:` allows them), the page works out the paper itself. That looks the same, but a busy computer may drop frames.
-- Developed and tested in Chromium. The React example has not been run with React itself, only with a list that redraws in the same way. If something looks wrong in your browser or framework, please open an issue.
+- Every change is tested in Chromium, Firefox and WebKit, the engine of Safari. Nobody has tried it on a real Mac or iPhone yet. The React example has not been run with React itself, only with a list that redraws in the same way. If something looks wrong in your browser or framework, please open an issue.
 
 ## How it works
 
@@ -165,7 +165,7 @@ There are 13 ways to throw it, from a flat drive to a run round the rim, and eac
 ```sh
 npm install
 npm start       # the demo on http://127.0.0.1:5178
-npm test        # drives Microsoft Edge; BROWSER=chromium, firefox or webkit uses Playwright's own
+npm test        # drives Microsoft Edge; BROWSER=chromium, firefox or webkit uses Playwright's own, PART=2/6 does a sixth of it
 ```
 
 What the tests hold on to: a new shape in every frame at 240 Hz, sharp text on an ordinary screen, no two balls alike, and no edge that jumps when a list closes up. `test/frames.mjs` counts missed frames and names what ran in them, `test/film.mjs` lays an animation out frame by frame, `test/desk.mjs` takes pictures of several random desks, and `test/record.mjs` makes the picture at the top.
