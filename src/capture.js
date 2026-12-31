@@ -26,7 +26,7 @@ function defaultStyle(tag) {
     }
     if (!bench.isConnected) document.documentElement.append(bench);
     const doc = bench.contentDocument;
-    const probe = doc.body.appendChild(doc.createElement(tag));
+    const probe = doc.documentElement.appendChild(doc.createElement(tag)); // in <body> Firefox takes the margin off whatever comes first
     defaults.set(tag, read(bench.contentWindow.getComputedStyle(probe)));
     probe.remove();
   }
@@ -56,7 +56,8 @@ class Scribe {
         await breathe(hurry);
         since = performance.now();
       }
-      const own = this.#read(style), base = defaultStyle(tag), around = parent && this.#read(parent);
+      // Inside a picture Safari has other defaults for form fields, so those are written out in full.
+      const own = this.#read(style), base = /^(input|textarea|select)$/.test(tag) ? [] : defaultStyle(tag), around = parent && this.#read(parent);
       let css = '';
       for (let i = 0; i < names.length; i++) if (own[i] !== base[i] || (around && own[i] !== around[i])) css += `${names[i]}:${own[i]};`;
       this.#jobs.push(inlineUrls(css).then(text => target.setAttribute('style', text)));
@@ -290,17 +291,20 @@ export async function capture(element, scale, hurry = () => true) {
     const [fonts] = await Promise.all([fontFaces(), scribe.write(hurry)]);
     twin.style.cssText += `;margin:0;position:relative;inset:auto;transform:none;translate:none;rotate:none;scale:none;float:none;visibility:visible;opacity:1;box-sizing:border-box;width:${width}px;height:${height}px;max-width:none;max-height:none;min-width:0;min-height:0`;
     const markup = new XMLSerializer().serializeToString(twin);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" viewBox="0 0 ${canvas.width / scale} ${canvas.height / scale}">`
+    // It has its natural size, in whole pixels, and is enlarged when it is drawn: Safari does not apply a viewBox to what is positioned.
+    const [across, down] = [canvas.width, canvas.height].map(n => Math.ceil(n / scale));
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${across}" height="${down}">`
       + `<foreignObject width="${width}" height="${height}">${fonts ? `<style xmlns="${XHTML}">${fonts.replace(/</g, '&lt;')}</style>` : ''}${markup}</foreignObject></svg>`;
     await breathe(hurry);
     const picture = await draw(svg);
+    if (fonts && /^Apple/.test(navigator.vendor)) await new Promise(done => setTimeout(done, 50)); // Safari calls it ready before it has read the fonts
     for (let y = 0; y < canvas.height; y += BAND) {
       if (y) await breathe(hurry);
       context.save();
       context.beginPath();
       context.rect(0, y, canvas.width, BAND);
       context.clip();
-      context.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      context.drawImage(picture, 0, 0, across * scale, down * scale);
       context.restore();
     }
     picture.removeAttribute('src'); // such a picture is a whole document inside: let go of it now, not of dozens at once later
