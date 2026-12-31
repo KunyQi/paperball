@@ -4,15 +4,21 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // Git may have changed them on Windows
-const order = ['maths', 'hide', 'sketch', 'sheet', 'crease', 'capture', 'stage', 'sound', 'flight', 'ball', 'heap', 'gap', 'basket'];
+const order = ['maths', 'hide', 'sketch', 'sheet', 'crease', 'sound', 'reel', 'capture', 'stage', 'flight', 'ball', 'heap', 'gap', 'basket'];
+
+const WORKER = "new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })";
+const aside = ['maths', 'sheet', 'sound', 'reel']; // these run in other threads as well, which get them as text, for one file has no second one to load
 
 function wrap(name, path = `src/${name}.js`) {
-  const names = [];
-  const body = read(path)
-    .replace(/^import \{(.+?)\} from '\.\/(\w+)\.js';$/gm, 'const {$1} = $2_;')
+  const names = [], needs = [], code = read(path);
+  if ((name === 'reel') !== code.includes(WORKER)) throw new Error('reel.js no longer starts its threads in the way this script knows');
+  const body = code
+    .replace(WORKER, 'new Worker(URL.createObjectURL(new Blob([`const maths=(${maths_make})();(${reel_make})((${sheet_make})(maths),(${sound_make})(maths)).serve(self)`])))')
+    .replace(/^import \{(.+?)\} from '\.\/(\w+)\.js';$/gm, (_, list, from) => { needs.push(`${from}_`); return `const {${list}} = ${from}_;`; })
     .replace(/^export ((?:async )?(?:function\*?|class|const) (\w+))/gm, (_, declaration, id) => { names.push(id); return declaration; });
   if (/^(import|export) /m.test(body)) throw new Error(`${name}.js uses a form of import or export this script does not know`);
-  return `const ${name}_ = (() => {\n${body}\nreturn { ${names.join(', ')} };\n})();\n`;
+  const made = `(${needs.join(', ')}) => {\n${body}\nreturn { ${names.join(', ')} };\n}`;
+  return aside.includes(name) ? `const ${name}_make = ${made};\nconst ${name}_ = ${name}_make(${needs.join(', ')});\n` : `const ${name}_ = (${made.replace(/^\(.*?\)/, '()')})();\n`;
 }
 
 const library = `${order.map(name => wrap(name)).join('\n')}\nexport const { crumple, prepare } = ball_, { wastebasket } = basket_;\n`;

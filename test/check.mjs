@@ -1,7 +1,8 @@
 // Drives the library and the demo in a real browser. node test/check.mjs [part of a job's name]
 import * as playwright from 'playwright-core';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { serve } from './serve.mjs';
@@ -39,11 +40,17 @@ async function open(url, options = {}, before) {
   page.setDefaultTimeout(9000 * patience);
   page.problems = [];
   page.on('pageerror', e => page.problems.push(e.message));
-  page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') page.problems.push(m.text()); });
+  page.on('console', m => { if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall due to ReadPixels')) page.problems.push(m.text()); }); // that is what drawing without a graphics card looks like
   if (before) await page.addInitScript(before);
   await page.goto(url);
   await page.waitForFunction(() => window.crumple);
   return page;
+}
+/** The same with every one of them: at once, or one after the other where one page is all that the machine can draw. */
+async function each(list, what) {
+  if (!CI) return Promise.all(list.map(what));
+  const all = []; for (const one of list) all.push(await what(one));
+  return all;
 }
 /** Mean and share of clearly different pixels between two PNG screenshots. */
 const compare = (page, a, b) => page.evaluate(async ([a, b]) => {
@@ -194,6 +201,49 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     await page.waitForFunction(() => !window.bin.element.shadowRoot.querySelector('.pile button:not([inert])') && !document.querySelector('#clear').disabled);
     ok('put it all back returns every sheet', await page.evaluate(() => [...document.querySelectorAll('[data-name]')].every(p => p.checkVisibility({ visibilityProperty: true }))));
     ok('clearing ran without errors', !page.problems.length, page.problems.join(' | '));
+  },
+  // Twenty sheets at once are far more sums than fit between two frames, so the page must not do them itself.
+  async 'demo: clear a large desk while the computer is busy, speed'() {
+    if (!blink) return; // only this one can be slowed down
+    const page = await open(server.url + DESK, { viewport: { width: 2560, height: 1300 } }, () => {
+      const raf = window.requestAnimationFrame.bind(window); window.work = []; window.gaps = []; let last = 0;
+      window.requestAnimationFrame = f => raf(t => { const a = performance.now(); f(t); if (f.name === 'tick') window.work.push(performance.now() - a); });
+      raf(function look(t) { if (last) window.gaps.push(t - last); last = t; raf(look); });
+    });
+    await page.waitForTimeout(3000);
+    const sheets = await page.locator('[data-name]').count(), slow = CI ? 1 : 3;
+    await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: slow });
+    await page.evaluate(() => { window.work = []; window.gaps = []; });
+    await page.click('#clear', { delay: 90 });
+    await page.waitForFunction(() => document.body.classList.contains('empty') && !document.querySelector('#clear').disabled);
+    const { work, gaps } = await page.evaluate(() => ({ work: window.work.sort((a, b) => a - b), gaps: window.gaps.sort((a, b) => a - b) })), usual = gaps[gaps.length >> 1];
+    const p95 = work[Math.floor(work.length * .95)], lost = gaps.reduce((sum, gap) => sum + (gap > usual * 1.7 ? gap - usual : 0), 0) / gaps.reduce((sum, gap) => sum + gap, 0);
+    ok(`clearing ${sheets} sheets on a processor ${slow} times slower hardly holds up the page`, p95 < (CI ? 60 : 1000 / 240) && (CI || lost < .3), `work per frame: p95 ${p95.toFixed(1)} ms, worst ${work.at(-1).toFixed(1)} ms; ${(1000 / usual).toFixed()} Hz, worst gap ${gaps.at(-1).toFixed()} ms, ${(lost * 100).toFixed()} % of the time lost`);
+    ok('a large desk is cleared without errors', !page.problems.length, page.problems.join(' | '));
+  },
+  async 'the same ball with other threads, without them, and when they break off'() {
+    const ways = {
+      with: () => {},
+      without: () => { window.Worker = class { constructor() { throw new Error('forbidden'); } }; },
+      refused: () => { window.Worker = class extends EventTarget { constructor() { super(); setTimeout(() => this.onerror(new Event('error')), 20); } postMessage() {} terminate() {} }; },
+      broken: () => { const { Worker } = window; window.all = []; window.Worker = class extends Worker { constructor(...a) { super(...a); window.all.push(this); } }; },
+    };
+    const found = await each(Object.entries(ways), async ([way, change]) => {
+      const page = await open(`${server.url}/test/bench.html`, {}, change);
+      const result = await page.evaluate(async way => {
+        await (await import('/src/index.js')).prepare(); // so that the threads are there
+        const card = document.querySelector('#a'), ball = window.crumple(card, { seed: 11, sound: true, flight: 'lob', to: () => ({ x: 900, y: 600, diameter: 90 }) }), wait = ms => new Promise(done => setTimeout(done, ms));
+        const fail = async phase => { while (ball.state !== phase) await wait(4); await wait(150); for (const worker of window.all) worker.onerror(new Event('error', { cancelable: true })); };
+        if (way === 'broken') await fail('crumpling');
+        await ball.finished;
+        const outline = ball.outline().map(n => n.toFixed(2)).join();
+        await ball.undo(card, { opening: 'middle' });
+        return { outline, state: ball.state, there: card.checkVisibility({ visibilityProperty: true }) };
+      }, way);
+      return { way, ...result, problems: page.problems.filter(p => !p.includes('404')) };
+    });
+    ok('threads: the ball looks the same whoever does the sums', found.every(r => r.outline === found[0].outline), found.map(r => `${r.way} ${r.outline.slice(0, 24)}`).join(' | '));
+    ok('threads: it comes back every time, without errors', found.every(r => r.state === 'flat' && r.there && !r.problems.length), found.map(r => `${r.way} ${r.state} ${r.there} ${r.problems.join()}`).join(' | '));
   },
   // The paper keeps its own time, 120 steps a second. On a faster screen every other frame would show the old shape again.
   async 'the shape moves in every frame of a 240 Hz screen'() {
@@ -498,7 +548,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
   },
   async 'desk: something else every time, and nothing in the way'() {
     const bad = [], hands = new Set(), counts = {}, kinds = new Set();
-    await Promise.all([[1280, 800], [1578, 1309], [2560, 1300], [1024, 720], [820, 1180], [390, 844]].map(async ([width, height]) => {
+    await each([[1280, 800], [1578, 1309], [2560, 1300], [1024, 720], [820, 1180], [390, 844]], async ([width, height]) => {
       const page = await open(`${server.url}${DESK}`, { viewport: { width, height }, locale: width % 4 ? 'en-US' : 'zh-CN' });
       for (let seed = 1; seed <= 8; seed++) {
         await page.goto(`${server.url}/?still&seed=${seed}`); await page.waitForFunction(() => window.crumple);
@@ -509,7 +559,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
       const twice = []; for (let i = 0; i < 2; i++) { await page.goto(`${server.url}/?still&seed=3`); await page.waitForFunction(() => window.crumple); twice.push(await page.evaluate(() => [...document.querySelectorAll('.place')].map(p => p.style.cssText + p.innerHTML).join())); }
       if (twice[0] !== twice[1]) bad.push(`${width}: seed 3 did not lay the same desk again`);
       if (page.problems.length) bad.push(page.problems.join(' | '));
-    }));
+    });
     ok('no sheet covers another, the bin or a button, or leaves the window', !bad.length, bad.slice(0, 4).join(' | ') || 'six sizes of window, eight desks each');
     ok('no two desks hold the same things', hands.size === 48, `${hands.size} of 48 differ, ${kinds.size} kinds, sheets by width: ${Object.entries(counts).map(([w, n]) => `${w}: ${Math.min(...n)} to ${Math.max(...n)}`).join(', ')}`);
   },
@@ -558,36 +608,38 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     // Where there is no room for all, one sheet may lie on another. But none may leave the window, or cover a button or the bin.
     const bad = (page, name) => page.evaluate(layout).then(({ names, wrong }) => wrong.filter(what => / outside$|the page| on (?!code$)/.test(what) && !names.includes(what.split(' on ')[1])).map(what => `${name}: ${what}`)), found = [];
     const twice = async page => { for (let i = 0; i < 2; i++) { await page.click('#clear'); await page.waitForTimeout(100); await idle(page); if (!i) await page.between(); } };
-    await Promise.all([
-      ...[1, 2, 3, 4, 5, 6].map(async seed => {
+    await each([
+      ...[1, 2, 3, 4, 5, 6].map(seed => async () => {
         const page = await open(`${server.url}/?still&seed=${seed}`);
         for (let i = 0; i < 4; i++) { await page.click('#language'); found.push(...await bad(page, `language, desk ${seed}`)); }
       }),
-      ...[1, 2].map(async seed => {
+      ...[1, 2].map(seed => async () => {
         const page = await open(`${server.url}/?still&seed=${seed}&act=rush,burst`, { viewport: { width: 1600, height: 900 } });
         page.between = async () => { await page.setViewportSize({ width: 1100, height: 720 }); await page.waitForTimeout(400); };
         await twice(page); found.push(...await bad(page, `smaller window, desk ${seed}`));
       }),
-      (async () => {
+      async () => {
         const page = await open(`${server.url}/?still&seed=1&act=rush,burst`, { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
         page.between = () => page.click('#language');
         await twice(page);
         found.push(...await page.evaluate(() => { const end = document.querySelector('.tools').getBoundingClientRect().top; return [...document.querySelectorAll('.place > .sheet')].filter(e => e.getBoundingClientRect().bottom > end + 8).map(e => `phone: ${e.dataset.name} on the buttons`); }));
-      })(),
-    ]);
+      },
+    ], go => go());
     ok('another language or a smaller window leaves every sheet in reach', !found.length, `${found.length} ${found.slice(0, 5).join(' | ')}`);
   },
   async 'desk: another language while things are on their way'() {
     // Whatever moves is laid out when it has arrived. Sheets that are still leaving take no room from those that come. These desks have room for all in both languages.
     const piled = () => { const all = [...document.querySelectorAll('.place > .sheet')].filter(e => e.checkVisibility({ visibilityProperty: true })).map(e => ({ name: e.dataset.name, x: e.parentNode.offsetLeft, y: e.parentNode.offsetTop, w: e.offsetWidth, h: e.offsetHeight })); return all.flatMap((a, i) => all.slice(i + 1).filter(b => (Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) > 0 && (Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)) > 0).map(b => `${a.name} on ${b.name}`)); };
-    const told = await Promise.all([2, 3, 4].flatMap(seed => ['deal', 'back'].map(async what => {
+    const told = await each([2, 3, 4].flatMap(seed => [['deal', seed], ['back', seed]]), async ([what, seed]) => {
       const page = await open(`${server.url}/?still&seed=${seed}&act=rush,burst`);
       if (what === 'back') { await page.click('#clear'); await page.waitForTimeout(100); await idle(page); }
-      await page.click(what === 'deal' ? '#deal' : '#clear'); await page.waitForTimeout(150);
-      const early = await page.evaluate(() => document.querySelector('#clear').disabled);
-      await page.click('#language'); await page.waitForTimeout(100); await idle(page);
+      const early = await page.evaluate(async button => { // pressed from in here, for on a busy computer it may all be over before the press comes through
+        document.querySelector(button).click(); await new Promise(done => setTimeout(done, 150));
+        const busy = document.querySelector('#clear').disabled; document.querySelector('#language').click(); return busy;
+      }, what === 'deal' ? '#deal' : '#clear');
+      await page.waitForTimeout(100); await idle(page);
       return { early, zh: await page.evaluate(() => document.documentElement.lang === 'zh'), bad: [...await page.evaluate(piled), ...page.problems].map(text => `${what} ${seed}: ${text}`) };
-    })));
+    });
     const bad = told.flatMap(t => t.bad);
     ok('another language in the middle of it piles nothing up', told.every(t => t.early && t.zh) && !bad.length, `${bad.length} ${bad.slice(0, 5).join(' | ')}`);
   },
@@ -713,16 +765,16 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     });
     ok('bin: the oldest goes when it is full, but not what is to be kept', r.full === '2,3' && r.kept === '1,4' && !r.out, JSON.stringify(r));
     ok('bin: undo brings the last one back, and emptying it is final', r.back && r.has === 'true,false' && r.empty === '2,3,1' && r.away, JSON.stringify(r));
-    await page.evaluate(() => { window.lost = []; const row = document.querySelector('#plain li'); window.bin = window.wastebasket({ linger: 2000 }); window.first = window.bin.element.hidden; window.entry = window.bin.toss(row, { gone: e => window.lost.push(e.textContent) }); });
+    await page.evaluate(() => { window.lost = []; const row = document.querySelector('#plain li'); window.bin = window.wastebasket({ linger: 3000, ready: false }); window.first = window.bin.element.hidden; window.entry = window.bin.toss(row, { gone: e => window.lost.push(e.textContent) }); });
     await page.evaluate(() => window.entry.landed);
-    await page.locator('.pile button:not([inert])').hover(); await page.waitForTimeout(2600);
+    await page.locator('.pile button:not([inert])').hover(); await page.waitForTimeout(3600);
     const held = await page.evaluate(() => [window.first, window.bin.element.hidden, window.lost.length].join());
     await page.mouse.move(5, 5); await page.waitForFunction(() => window.bin.element.hidden, null, { timeout: 5000 * patience });
     ok('bin: with a time to linger it comes, waits while pointed at, and goes', held === 'true,false,0' && await page.evaluate(() => window.lost.join() === 'one' && document.querySelectorAll('#plain li').length === 3), held);
     ok('bin: no errors', !page.problems.filter(p => !p.includes('404')).length, page.problems.join(' | '));
   },
   async 'bin: wanted back while the bin goes down'() {
-    const found = await Promise.all([20, 150, 280].map(async late => {
+    const found = await each([20, 150, 280], async late => {
       const page = await open(`${server.url}/test/list.html`);
       return page.evaluate(async late => {
         const lost = [], items = [...document.querySelectorAll('#plain li')], bin = window.wastebasket({ linger: 300, ready: false }), wait = ms => new Promise(done => setTimeout(done, ms));
@@ -734,7 +786,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
         while (!bin.element.hidden) await wait(20);
         return `${there} [${early}] [${lost}]`;
       }, late);
-    }));
+    });
     ok('bin: what is taken back while the bin goes down is not lost', found.every(r => r === 'true [] [one]'), found.join(' | '));
   },
   async 'bin: a list moves around something hidden'() {
@@ -947,14 +999,19 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     ok('dist/demo.html works from a double click', !page.problems.length, page.problems.join(' | '));
   },
 };
-// Speed is measured on its own, before the other pages compete for the machine. Those take turns, a few at a time.
-const [speed] = Object.keys(jobs).filter(name => name.includes('speed')), queued = Object.keys(jobs).filter(name => name !== speed && name.includes(only));
+// Speed is measured on its own, before the other pages compete for the machine. Those take turns, a few at a time. What is
+// all sums has a process to itself, or nobody could look after the pages meanwhile. PART=2/4 does the second quarter of it.
+const sums = name => /^(a hundred heaps|sound|variety: (throws|ways|acts)|build)/.test(name), [part, parts] = (process.env.PART ?? '').split('/');
+const wanted = Object.keys(jobs).filter(name => name.includes(only)).filter((name, i) => (parts ? i % parts === part - 1 : !!part === sums(name)));
+const alone = wanted.filter(name => name.includes('speed')), queued = wanted.filter(name => !name.includes('speed'));
 const run = name => opened.run([], async () => {
   try { await jobs[name](); } catch (error) { ok(name, false, error.message.split('\n')[0]); }
   for (const context of opened.getStore()) await context.close();
 });
-if (speed.includes(only)) await run(speed);
-await Promise.all(Array.from({ length: CI ? 2 : 5 }, async () => { while (queued.length) await run(queued.shift()); }));
+for (const name of alone) await run(name);
+const other = !part && Object.keys(jobs).some(name => sums(name) && name.includes(only)) ? spawn(process.execPath, process.argv.slice(1), { env: { ...process.env, PART: 'sums' }, stdio: 'inherit' }) : null, end = other && once(other, 'exit');
+await Promise.all(Array.from({ length: part ? 1 : 5 }, async () => { while (queued.length) await run(queued.shift()); }));
 await browser.close(); server.close(); elsewhere.close();
-console.log(failed ? `${failed} failed` : 'all passed');
+if (other && (await end)[0]) failed++;
+console.log(failed ? `${failed} failed` : `all passed${part ? `, part ${process.env.PART}` : ''}`);
 process.exitCode = failed ? 1 : 0;

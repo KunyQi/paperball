@@ -426,27 +426,29 @@ export class Sheet {
     for (let i = 0; i < dents.length; i++) out[i * 7 + 6] = dents[i] / 4;
   }
 
-  /** Outline of the sheet seen from the front after a turn: its reach in `rays` directions, clockwise from the right. */
-  outline(turn, rays) {
-    const { vertices } = this.now, { ends, stiffness } = this.links, reach = new Float32Array(rays), step = TAU / rays;
-    const seen = Array.from({ length: this.count }, (_, i) => {
-      const [x, y, z] = vertices.subarray(i * 7, i * 7 + 3), u = turn[0] * x + turn[3] * y + turn[6] * z, v = turn[1] * x + turn[4] * y + turn[7] * z;
-      return [u, v, Math.atan2(v, u) / step];
-    });
-    for (let l = 0; l < stiffness.length; l++) {
-      if (stiffness[l] < 0.5) continue; // only edges of the mesh, not the links across them
-      let a = seen[ends[l * 2] / 3], b = seen[ends[l * 2 + 1] / 3];
-      if (a[2] > b[2]) [a, b] = [b, a];
-      if (b[2] - a[2] > rays / 2) [a, b] = [b, [a[0], a[1], a[2] + rays]]; // the short way round
-      for (let ray = Math.ceil(a[2]); ray <= b[2]; ray++) {
-        const c = Math.cos(ray * step), s = Math.sin(ray * step), p = a[0] * s - a[1] * c, q = b[0] * s - b[1] * c, t = p === q ? 0 : p / (p - q);
-        const k = (ray + rays) % rays;
-        reach[k] = Math.max(reach[k], (a[0] + (b[0] - a[0]) * t) * c + (a[1] + (b[1] - a[1]) * t) * s);
-      }
-    }
-    return [...reach];
-  }
+  outline(turn, rays) { return outline(this, turn, rays); }
 
   /** Forget the speed left over from the last phase. */
   settle() { this.previous.set(this.position); }
+}
+
+/** Outline of a sheet seen from the front after a turn: its reach in `rays` directions, clockwise from the right. */
+export function outline({ now: { vertices }, index, count }, turn, rays) {
+  const reach = new Float32Array(rays), step = TAU / rays, u = new Float32Array(count), v = new Float32Array(count), at = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    const x = vertices[i * 7], y = vertices[i * 7 + 1], z = vertices[i * 7 + 2];
+    u[i] = turn[0] * x + turn[3] * y + turn[6] * z;
+    v[i] = turn[1] * x + turn[4] * y + turn[7] * z;
+    at[i] = Math.atan2(v[i], u[i]) / step;
+  }
+  for (let t = 0; t < index.length; t++) { // the edges of the mesh, from each corner of a triangle to the next
+    let a = index[t], b = index[t % 3 === 2 ? t - 2 : t + 1], from = at[a], to = at[b];
+    if (from > to) [a, b, from, to] = [b, a, to, from];
+    if (to - from > rays / 2) [a, b, from, to] = [b, a, to, from + rays]; // the short way round
+    for (let ray = Math.ceil(from); ray <= to; ray++) {
+      const c = Math.cos(ray * step), s = Math.sin(ray * step), p = u[a] * s - v[a] * c, q = u[b] * s - v[b] * c, k = p === q ? 0 : p / (p - q), far = (ray + rays) % rays;
+      reach[far] = Math.max(reach[far], (u[a] + (u[b] - u[a]) * k) * c + (v[a] + (v[b] - v[a]) * k) * s);
+    }
+  }
+  return [...reach];
 }

@@ -21,8 +21,8 @@ Whatever you delete crumples like real paper and lands in the bin. A click on th
 - **It is your element.** The real thing is copied pixel for pixel, so you can still read a word or two on the ball.
 - **It is folded, not faked.** A sheet that cannot stretch is squeezed until it buckles. No two balls are alike: long ones, squat ones, hard ones, loose ones with a corner sticking out.
 - **It undoes.** Deleting is only fun when it is safe. You are told when something is gone for good, and only then need to delete it.
-- **It keeps up with fast screens.** The paper has a new shape in every frame, at 60 or at 240 Hz. A dozen sheets at once take about 1 ms of a frame on a desktop computer (Ryzen 7 9700X, RTX 5070).
-- **No dependencies.** One file, 36 KB gzipped.
+- **It keeps up with fast screens.** The paper has a new shape in every frame, at 60 or at 240 Hz. The sums are done in threads of their own, so clearing a whole desk at once does not hold up your page.
+- **No dependencies.** One file, 39 KB gzipped.
 
 It does one thing. It is no animation library, there are no other materials and no particles, and there is no game in it.
 
@@ -139,7 +139,7 @@ ball.undo()         // it comes back and smooths itself out
 
 ## Crumple any page
 
-On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page** to your bookmarks bar. On any other page, click it there: whatever you click next is thrown away, a click on a ball brings it back, and Esc puts everything as it was. Nothing is sent anywhere. The bookmark holds the whole program, about 110,000 characters, which is more than Firefox allows.
+On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page** to your bookmarks bar. On any other page, click it there: whatever you click next is thrown away, a click on a ball brings it back, and Esc puts everything as it was. Nothing is sent anywhere. The bookmark holds the whole program, about 116,000 characters, which is more than Firefox allows.
 
 ## Good to know
 
@@ -147,13 +147,13 @@ On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page
 - Leaving the tab in mid-air ends the animation at once, so code that waits for a promise never hangs.
 - Words without a background of their own are put on paper in the colour of the page behind them.
 - Images from another site are left blank on the paper unless that site allows them to be read (CORS). The same goes for the contents of an `<iframe>`.
-- If a page's security policy forbids `data:` images, the words and boxes are drawn in a simpler way.
+- If a page's security policy forbids `data:` images, the words and boxes are drawn in a simpler way. If it forbids threads from a `blob:` address (`worker-src blob:` allows them), the page works out the paper itself. That looks the same, but a busy computer may drop frames.
 - Developed and tested in Chromium. The React example has not been run with React itself, only with a list that redraws in the same way. If something looks wrong in your browser or framework, please open an issue.
 
 ## How it works
 
 1. The element and its computed styles are copied into an SVG `foreignObject` and drawn to a texture.
-2. The texture goes onto a mesh of about 1,500 points. Its edges resist stretching, but it bends freely along a random network of creases.
+2. The texture goes onto a mesh of about 1,500 points. Its edges resist stretching, but it bends freely along a random network of creases. Web Workers move those points a little ahead of time, 120 steps a second, and the page only shows them.
 3. A closing hand squeezes the sheet in three grips. Chance decides its shape each time: where palm and fingers press flat, how tight it gets, and which parts of the edge slip out.
 4. A shadow map from the light's side, fine crease normals and a little light shining through do the rest.
 5. In the bin each ball is a rigid body with its own uneven outline, so it tips, wedges and comes down when the one below it is taken out.

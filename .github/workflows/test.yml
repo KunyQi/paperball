@@ -6,10 +6,12 @@ permissions: { contents: read }
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix: { browser: [chromium, firefox, webkit] }
+      matrix:
+        browser: [chromium, firefox, webkit]
+        part: [1/4, 2/4, 3/4, 4/4] # these machines draw without a graphics card, so each gets a quarter of the work
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,4 +19,4 @@ jobs:
       - run: npm install
       - run: npx playwright-core install --with-deps ${{ matrix.browser }}
       - run: npm test
-        env: { BROWSER: "${{ matrix.browser }}" }
+        env: { BROWSER: "${{ matrix.browser }}", PART: "${{ matrix.part }}" }

@@ -174,6 +174,9 @@ export function tune() {
   try { speaker(); } catch { /* no audio device, or not allowed yet: stay silent */ }
 }
 
+/** Samples a second, or 0 where there is no sound to be had. */
+export function rate() { try { return speaker().sampleRate; } catch { return 0; } }
+
 const side = x => clamp((x / innerWidth) * 2 - 1, -1, 1) * 0.65; // it is heard from where it is seen
 
 function play(samples, x) {
@@ -192,20 +195,8 @@ export class Voice {
 
   constructor(seed, width, height) { this.#paper = character(seed, width, height); }
 
-  /** Works out the noise of being crumpled, leaving time for others with `breathe` in between. */
-  prepare(grips, seconds, breathe) { return this.#compute(rate => crumpling(rate, this.#paper, grips, seconds), breathe); }
-
-  /** And that of being pulled open, in the way that was planned. */
-  ready({ time, tugs, palm }, breathe) { return this.#compute(rate => smoothing(rate, this.#paper, time, tugs, palm), breathe); }
-
-  async #compute(make, breathe) {
-    try {
-      const work = make(speaker().sampleRate);
-      let step;
-      while (!(step = work.next()).done) await breathe();
-      this.#noise = step.value;
-    } catch { /* as above */ }
-  }
+  /** The noise that comes next, once it has been worked out. */
+  async expect(noise) { this.#noise = null; this.#noise = await noise; }
 
   #try(what) { try { what(); } catch { /* as above */ } }
 

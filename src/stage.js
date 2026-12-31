@@ -1,6 +1,7 @@
 // One transparent WebGL canvas over the page, shared by every sheet in motion. It exists only while something moves.
 // Each frame has two passes: every sheet as the light sees it, into one tile of a shadow atlas, then the picture itself.
 
+import { allow } from './reel.js';
 import { TILE, creases } from './crease.js';
 
 const EYE = 1500;    // distance of the viewer from the page, in CSS pixels. At z = 0 the picture matches the page 1:1.
@@ -457,6 +458,7 @@ function tick(now) {
   usual += (Math.min(passed, 1 / 20) - usual) * .1;
   last = now;
   if (gl.isContextLost()) return finishAll();
+  allow(Math.min(usual * 500, 8)); // half of a frame
   for (const actor of [...actors]) if (!actor.advance(elapsed)) actors.delete(actor);
   paint();
   if (actors.size) frame = requestAnimationFrame(tick);

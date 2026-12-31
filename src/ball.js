@@ -2,9 +2,10 @@ import { breathe, capture, lay, measure, study, tilt } from './capture.js';
 import { plan } from './flight.js';
 import { hide, show, wake } from './hide.js';
 import { TAU, clamp, random, range, smooth } from './maths.js';
+import { Reel, help } from './reel.js';
 import { Sheet, STEP, opening } from './sheet.js';
 import { ready, assemble, busy, load, play, portrait, silhouette, rehearse } from './stage.js';
-import { tune, Voice } from './sound.js';
+import { rate, tune, Voice } from './sound.js';
 
 const CRUMPLE = 0.7;   // seconds
 const LIFT = 60;       // how far the sheet rises off the page while it is being crumpled, in CSS pixels
@@ -37,7 +38,7 @@ class Ball {
   #options; #sheet; #gpu; #print; #back; #slant;
   #voice; // its noises, if it makes any
   #rand; #axis; #twist; #haste; #drift; // chance: how this one is turned, how fast, and where it goes in
-  #phase = 'loading'; #time = 0; #owed = 0; #shift = (turn++ % 2) / 2 + 0.25; #start; #flight; #rim = NOWHERE; #rest = 0; #wind = 1; #bounced = 0; #opening; #resolve; #lift;
+  #phase = 'loading'; #time = 0; #shift = (turn++ % 2) / 2 + 0.25; #start; #flight; #rim = NOWHERE; #rest = 0; #wind = 1; #bounced = 0; #opening; #resolve; #lift;
 
   constructor(element, options) {
     this.element = element;
@@ -69,31 +70,32 @@ class Ball {
     if (document.hidden || calm || !element.offsetWidth || !element.offsetHeight || !ready()) return this.#fade(0);
 
     if (this.#options.sound) tune();
-    const hurry = () => !busy(), size = measure(element);
-    this.#print = await capture(element, Math.min(FINE, LARGEST / Math.max(...size)), hurry);
-    this.#back = (await lay(this.#print, element, hurry)).map(n => n * 0.86 + 0.12); // a little paler than the front
-    await breathe(hurry);
-    const seed = this.#options.seed ?? Math.floor(Math.random() * 2 ** 31);
-    const rand = this.#rand = random(seed + 1);
-    this.#sheet = new Sheet(...size, seed);
-    await breathe(hurry);
-    this.#gpu = load(this.#sheet, this.#print);
-    this.#slant = slant(element);
+    help();
+    const hurry = () => !busy(), size = measure(element), seed = this.#options.seed ?? Math.floor(Math.random() * 2 ** 31), rand = this.#rand = random(seed + 1);
     const between = range(rand);
-    const axis = [rand() - 0.5, rand() - 0.5, rand() - 0.5], length = Math.hypot(...axis) || 1;
-    this.#axis = axis.map(n => n / length);
+    const axis = [rand() - 0.5, rand() - 0.5, rand() - 0.5], long = Math.hypot(...axis) || 1;
+    this.#axis = axis.map(n => n / long);
     this.#twist = (rand() < 0.5 ? -1 : 1) * between(0.3, 1.3); // in the hand, in radians
     this.#haste = between(0.86, 1.2);
     this.#drift = between(-1, 1);
-    if (this.#options.sound) {
-      this.#voice = new Voice(seed, ...size);
-      await this.#voice.prepare(this.#sheet.grips, CRUMPLE * this.#haste, () => breathe(hurry));
-    }
+    if (this.#options.sound) this.#voice = new Voice(seed, ...size);
+    // While others work out how it crumples, this thread takes its picture.
+    const length = CRUMPLE * this.#haste, sheet = this.#sheet = new Reel(...size, seed), begun = sheet.begin({ steps: this.#moments(length), seconds: length, rate: this.#voice && rate() }, () => breathe(hurry)), heard = this.#voice?.expect(sheet.noise);
+    this.#print = await capture(element, Math.min(FINE, LARGEST / Math.max(...size)), hurry);
+    this.#back = (await lay(this.#print, element, hurry)).map(n => n * 0.86 + 0.12); // a little paler than the front
+    await breathe(hurry);
+    await begun;
+    this.#gpu = load(sheet, this.#print);
+    this.#slant = slant(element);
+    await heard;
     this.#start = this.#home();
     this.#next('crumpling');
     this.#voice?.start(this.#start[0]);
     return this.#perform();
   }
+
+  /** When, from 0 to 1, something that takes `length` seconds gets its next shape. */
+  #moments(length) { return Array.from({ length: Math.floor(length / STEP + 1 + this.#shift) }, (_, i) => Math.min((i + 1 - this.#shift) * STEP / length, 1)); }
 
   #perform() {
     return new Promise(resolve => { this.#resolve = resolve; play(this); });
@@ -148,14 +150,12 @@ class Ball {
       const crumpling = this.#phase === 'crumpling', length = crumpling ? CRUMPLE * this.#haste : this.#opening.time;
       hide(this.element);
       this.#start = this.#home(); // the page may scroll meanwhile
-      for (this.#owed += seconds; this.#owed >= STEP; this.#owed -= STEP) {
-        const t = clamp((this.#time - this.#owed + STEP) / length, 0, 1);
-        if (crumpling) this.#sheet.squeeze(t);
-        else this.#sheet.unfold(t);
-      }
+      const at = this.#time / STEP + this.#shift;
+      this.#time -= (at - this.#sheet.show(at)) * STEP; // it waits for a shape that is not there yet
       if (!crumpling && this.#time > length * 0.9) wake(this.element);
       if (this.#time >= length + STEP) { // what is on the screen lags one step behind
         if (!crumpling) return this.#end('flat');
+        this.#sheet.finish();
         this.#aim();
         this.#next('flying');
         this.#whistle();
@@ -170,7 +170,6 @@ class Ball {
     } else if (this.#phase === 'returning') {
       this.#start = this.#home(); // the page may scroll, or a list make room
       if (this.#time < this.#flight.time) return true;
-      this.#sheet.settle();
       this.#voice?.start(this.#start[0]);
       this.#next('unfolding');
     }
@@ -181,9 +180,8 @@ class Ball {
   abort() {
     hide(this.element);
     this.#voice?.stop();
-    if (this.#phase === 'crumpling') {
-      for (let t = this.#time / CRUMPLE; t < 1; t += STEP / CRUMPLE) this.#sheet.squeeze(t);
-    }
+    if (this.#phase === 'crumpling') this.#sheet.finish();
+    else this.#sheet.stop();
     if (!this.#flight) this.#aim();
     this.#end(this.#phase === 'crumpling' || this.#phase === 'flying' ? 'landed' : 'flat');
     this.#lift(this);
@@ -196,7 +194,7 @@ class Ball {
     this.#voice?.fly(...ends, time, this.#rest / time);
   }
 
-  #next(phase) { this.#phase = phase; this.#time = 0; this.#owed = this.#shift * STEP; }
+  #next(phase) { this.#phase = phase; this.#time = 0; }
 
   #end(phase) {
     this.#phase = phase;
@@ -218,7 +216,7 @@ class Ball {
     if (this.#phase === 'crumpling' || this.#phase === 'unfolding') {
       const t = this.#phase === 'crumpling' ? this.#time / (CRUMPLE * this.#haste) : 1 - this.#time / this.#opening.time;
       pose.center = [...this.#start, lift * smooth(t / 0.5)];
-      pose.blend = Math.min(this.#owed / STEP, 1);
+      pose.blend = this.#sheet.blend;
       const { before, now, reach, ball } = this.#sheet, radius = before.radius + (now.radius - before.radius) * pose.blend;
       pose.crumpled = smooth((reach - radius) / (reach - ball));
       if (this.#phase === 'unfolding') pose.crumpled *= smooth(t / 0.45);
@@ -278,9 +276,9 @@ class Ball {
     this.#aim(true);
     this.#opening = opening({ rand: this.#rand, name, avoid: this.#options.seed === undefined ? latest.opening : undefined });
     latest.opening = this.#opening.name;
-    this.#sheet.open(this.#opening);
+    this.#sheet.begin({ steps: this.#moments(this.#opening.time), plan: this.#opening, wait: this.#flight.time * 1000, rate: this.#voice && rate() }, () => breathe(() => false)); // that has the time of the flight
+    this.#voice?.expect(this.#sheet.noise);
     this.#next('returning');
-    this.#voice?.ready(this.#opening, () => breathe(() => false)); // it has the time of the flight for that
     this.#whistle(true);
     return (this.finished = this.#perform());
   }
@@ -330,10 +328,11 @@ export async function prepare({ sound = false } = {}) {
   const idle = () => new Promise(done => (globalThis.requestIdleCallback ?? setTimeout)(done));
   if (!await assemble(idle)) return;
   await study(idle);
+  const helped = await Promise.race([help(), new Promise(done => setTimeout(done, 2000))]);
   await idle();
   const sheet = new Sheet(240, 160, 1), print = document.createElement('canvas');
   sheet.open(opening({ rand: () => 0.5, name: 'middle' }));
-  for (let step = 0; step < 90; step++) {
+  for (let step = 0; step < (helped ? 2 : 90); step++) { // code that this thread has to run itself is better run a little beforehand
     if (step % 10 === 0) await idle();
     if (step < 60) sheet.squeeze(step / 60);
     else sheet.unfold(step / 90);
