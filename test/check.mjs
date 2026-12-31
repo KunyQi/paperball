@@ -1138,7 +1138,11 @@ const jobs = { // the balls the bin practises with while the page is idle are in
       await page.goto(`${server.url}/test/list.html`); await page.waitForFunction(() => window.crumple);
       return page.evaluate(async () => {
         document.body.innerHTML = Array.from({ length: 16 }, (_, i) => `<div class="paper" style="position:absolute;left:${i % 2 ? 660 : 20}px;top:${20 + i * 29}px;width:320px;height:220px;background:#fff">Sheet ${i}</div>`).join('');
-        const balls = [...document.querySelectorAll('.paper')].map((paper, i) => window.crumple(paper, { to: () => ({ x: i % 2 ? 180 : 820, y: 600, diameter: 120, mouth: { left: 0, right: 1000, y: 594 } }), flight: 'toss' })), film = [];
+        const balls = [], film = [];
+        for (const [i, paper] of document.querySelectorAll('.paper').entries()) { // one after the other: they are asked for a throw in the order in which their pictures are ready, and both pages have to get the same throws
+          balls.push(window.crumple(paper, { to: () => ({ x: i % 2 ? 180 : 820, y: 600, diameter: 120, mouth: { left: 0, right: 1000, y: 594 } }), flight: 'toss' }));
+          while (balls[i].state === 'loading') { window.beat(0); await new Promise(done => setTimeout(done, 2)); }
+        }
         for (let i = 0; i < 20000 && !balls.every(ball => ball.state === 'landed'); i++) {
           const idle = balls.some(ball => ball.state === 'loading'); window.beat(idle ? 0 : 1000 / 240);
           await new Promise(done => { if (idle) return setTimeout(done, 2); const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });

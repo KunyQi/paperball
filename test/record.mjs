@@ -15,7 +15,7 @@ await page.goto(`${server.url}/?still&seed=97`); // a desk that shows well, in b
 await page.waitForFunction(() => window.crumple);
 await page.evaluate(() => {
   // The same throws every time.
-  let a = 11; Math.random = () => { a = (a * 48271) % 2147483647; return a / 2147483647; };
+  let a = 19; Math.random = () => { a = (a * 48271) % 2147483647; return a / 2147483647; };
   const hand = document.createElement('div');
   hand.innerHTML = '<svg width="30" height="36" viewBox="0 0 20 24"><path d="M2 1.5v17l4.4-4 2.9 6.8 3.4-1.4-2.9-6.7h6.1z" fill="#fff" stroke="#111" stroke-width="1.5" stroke-linejoin="round"/></svg>';
   hand.style.cssText = 'position:fixed;inset:0 auto auto 0;margin:0;border:0;padding:0;background:none;overflow:visible;pointer-events:none;filter:drop-shadow(0 2px 3px #0006)';
