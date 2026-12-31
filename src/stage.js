@@ -9,6 +9,7 @@ const ATLAS = 2048;
 const CREASES = 1024; // three to a CSS pixel, so that no crease shows its steps on a sharp screen
 const MARGIN = 1.02;  // room around a ball in its portrait
 const STRIDE = 7;    // floats per vertex: position, normal, hollow
+const THINK = [0.8, 3]; // milliseconds in one frame, at least and at most, for all who look for a way together: a fifth of it, in between
 
 const LIGHT = normalize([-0.40, -0.60, 0.92]); // from over the left shoulder
 const RIGHT = normalize([LIGHT[2], 0, -LIGHT[0]]);
@@ -199,6 +200,7 @@ void main() {
 let canvas = null, gl = null, making = null, paper = null, cast = null, dark = null, quad = null, atlas = null, folds = null;
 const actors = new Set(), fresh = new Set(); // what has come since the last frame: no time has passed for it yet
 let frame = 0, last = 0, usual = 1 / 60, watching = false; // `usual` is the time from one frame to the next, in seconds
+let shown = 0; // seconds
 
 const slots = { point: 0, uv: 1, bend: 2, hollow: 3, point0: 4, bend0: 5, hollow0: 6, corner: 0 }; // 0: the state before
 
@@ -441,7 +443,7 @@ function draw(poses, view, density, still = false) {
 }
 
 const frameSize = () => [[innerWidth, innerHeight], Math.min(devicePixelRatio || 1, 2)];
-const paint = () => draw([...actors].map(actor => actor.pose()), ...frameSize());
+const paint = () => draw([...actors].map(actor => actor.pose()).filter(Boolean), ...frameSize());
 
 function finishAll() {
   for (const actor of actors) actor.abort();
@@ -452,17 +454,27 @@ function finishAll() {
   canvas.remove();
 }
 
+/** Lets those who wait look for a way. Whoever has waited longest is first, and what one leaves of his share is for the others. */
+function consult(milliseconds) {
+  const waiting = [...actors].filter(({ waits }) => waits !== undefined).sort((a, b) => a.waits - b.waits), end = performance.now() + milliseconds;
+  for (const [i, actor] of waiting.entries()) {
+    const left = end - performance.now();
+    if (i && left <= 0) return;
+    actor.ask(Math.max(left, 0) / (waiting.length - i));
+  }
+}
+
 function tick(now) {
-  const passed = Math.max(now - last, 0) / 1000;
+  const passed = Math.max(now - last, 0) / 1000, begun = performance.now();
   // After a stall, slow down rather than jump: catching up would cost several frames more. What a stall is depends on the screen.
   const elapsed = Math.min(passed, Math.max(usual * 2, 1 / 60), 1 / 20);
   usual += (Math.min(passed, 1 / 20) - usual) * .1;
   last = now;
+  shown += elapsed;
   if (gl.isContextLost()) return finishAll();
   allow(Math.min(usual * 500, 8)); // half of a frame
   for (const actor of [...actors]) if (!actor.advance(fresh.delete(actor) ? 0 : elapsed)) actors.delete(actor);
-  const all = [...actors];
-  for (let i = 1; i < all.length; i++) for (let j = 0; j < i; j++) all[i].meet?.(all[j], elapsed);
+  consult(Math.min(Math.max(usual * 200, THINK[0]), THINK[1], begun + usual * 500 - performance.now())); // and what has been done already counts on a slow machine
   paint();
   if (actors.size) frame = requestAnimationFrame(tick);
   else { frame = 0; canvas.remove(); }
@@ -471,10 +483,17 @@ function tick(now) {
 /** The time of the frame that is being made, if one is: whatever begins in it goes on from there. */
 export const moment = () => { const now = performance.now(); return now - last < 1000 / 30 ? last : now; };
 
+/** The clock of everything that is in motion, in seconds. It loses what a stall takes, for all of them alike, and stands still while nothing moves. */
+export const clock = () => shown;
+
 /** Whether a sheet is in motion, which then must not be kept waiting. */
 export const busy = () => actors.size > 0;
 
-/** An actor has advance(seconds), which returns false once it is finished, pose(), and abort(). With meet(other, seconds) it hears of every other one that has moved as well. */
+/**
+ * An actor has advance(seconds), which returns false once it is finished, pose(), which returns nothing while there is
+ * nothing to see of it, and abort(). As long as `waits` says since when it has been waiting for a free way, it gets
+ * ask(milliseconds) in every frame, once all have advanced.
+ */
 export function play(actor) {
   actors.add(actor);
   fresh.add(actor);

@@ -46,6 +46,28 @@ export const detour = (a, b) => mean(a.route.map(([x, y], i) => Math.hypot(x - b
 /** How much two throws differ in where they are fast and where slow, as a share of the average speed. */
 export const change = (a, b) => Math.sqrt(mean(a.course.map((n, i) => (n - b.course[i]) ** 2)));
 
+/** What the way of a ball looks like to somebody who watches it, from the places alone: is it one plain curve, does it turn sharply where one can see it, is it hardly more than a line, and how far is it off that line all along? */
+export function outline({ start, flight }, back) {
+  const end = flight.lands ?? flight.time, count = Math.round(end * 240), dots = Array.from({ length: count + 1 }, (_, i) => flight.where(end * i / count)), [a, b] = [dots[0], dots[count]], bin = back ? a : b, on = Math.sign(b.x - a.x) || 1;
+  let long = 0, far = -Infinity, home = 0, turns = 0;
+  for (const [i, { x, y }] of dots.entries()) {
+    if (i) long += Math.hypot(x - dots[i - 1].x, y - dots[i - 1].y);
+    far = Math.max(far, x * on); home = Math.max(home, far - x * on);
+    if (i < 8 || i > count - 6 || Math.hypot(x - bin.x, y - bin.y) < 200) continue;
+    const [u, v] = [[dots[i - 3], dots[i]], [dots[i], dots[i + 3]]].map(([p, q]) => [q.x - p.x, q.y - p.y]), size = Math.hypot(...u) * Math.hypot(...v);
+    if (Math.min(Math.hypot(...u), Math.hypot(...v)) > 4 && u[0] * v[0] + u[1] * v[1] < Math.cos(Math.PI / 6) * size) turns++;
+  }
+  const off = Array.from({ length: PARTS + 1 }, (_, i) => { const s = i / PARTS, { x, y } = flight.where(end * s); return [x - a.x - (b.x - a.x) * s, y - a.y - (b.y - a.y) * s]; });
+  return { start, time: end, off, sharp: turns > 0, plain: !turns && home < 40, line: long < 1.03 * Math.hypot(b.x - a.x, b.y - a.y), low: Math.min(a.y, b.y) - Math.min(...dots.map(d => d.y)) < 30 };
+}
+
+/** How rich the ways of whole desks full of balls are, each desk a list of outlines in the order in which they left, with the height of its window. */
+export function rich(desks) {
+  const all = desks.flatMap(d => d.ways), two = desks.flatMap(({ ways, high }) => ways.slice(1).map((b, i) => ({ a: ways[i], b, high }))), share = (list, f) => list.filter(f).length / list.length;
+  const apart = two.map(({ a, b, high }) => mean(a.off.map(([x, y], i) => Math.hypot(x - b.off[i][0], y - b.off[i][1]))) / high).sort((a, b) => a - b);
+  return { count: all.length, plain: share(all, w => w.plain), pairs: share(two, ({ a, b }) => a.plain && b.plain), sharp: share(all, w => w.sharp), line: share(all, w => w.line), low: share(all, w => w.low), short: share(all, w => w.time < .4), apart: apart[apart.length >> 1] };
+}
+
 /** Whether a person would call it the same throw again: about the same way, in about the same time, with the same tempo. */
 export const twins = (a, b) => detour(a, b) < .04 && change(a, b) < .3 && Math.max(a.time, b.time) / Math.min(a.time, b.time) < 1.25;
 

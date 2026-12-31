@@ -1,5 +1,5 @@
-/** The ways to throw a ball. One that has no room where the ball is gives way to another. */
-export type Flight = 'toss' | 'lob' | 'drive' | 'stall' | 'curve' | 'windup' | 'flick' | 'flutter' | 'bank' | 'ceiling' | 'skip' | 'rim' | 'swirl';
+/** The ways to throw a ball. Another one is taken if there is no room for it where the ball is, or no free way within a tenth of a second. */
+export type Flight = 'toss' | 'lob' | 'drive' | 'stall' | 'curve' | 'windup' | 'flick' | 'flutter' | 'bank' | 'ceiling' | 'corner' | 'skip' | 'rim' | 'swirl';
 
 /** The ways to smooth a ball out again. */
 export type Opening = 'spring' | 'corners' | 'page' | 'tugs' | 'middle' | 'roll' | 'relax' | 'palm';
@@ -17,7 +17,8 @@ export interface Landing {
 export interface CrumpleOptions {
   /**
    * Where to throw it. The ball drops in behind the top edge of an element, or stops exactly at the point a function
-   * returns. Without a target it falls off the bottom of the window.
+   * returns, which is asked once per throw, and once more on the way back. Without a target it falls off the bottom of
+   * the window.
    */
   to?: Element | ((ball: Ball) => Landing) | null;
   /** The noise of the paper, worked out for every ball from its size, its creases, its flight and what it hits. Off by default. */
@@ -26,7 +27,10 @@ export interface CrumpleOptions {
   flight?: Flight;
   /** How fast it flies, both ways: 2 is twice as fast. */
   pace?: number;
-  /** The same seed always gives the same creases, and the same flight from the same place. */
+  /**
+   * The same seed always gives the same creases, and the same flight from the same place: no other ball ever knocks this
+   * one off its way. If others are in the way when it is thrown, it waits up to half a second for them to pass.
+   */
   seed?: number;
   /**
    * Plays even where the visitor's system asks for less motion, which otherwise means a plain fade. Only for visitors
@@ -35,6 +39,11 @@ export interface CrumpleOptions {
   motion?: boolean;
 }
 
+/**
+ * A ball is only thrown once there is a way on which it and all those it may hit get home. Until then, a few hundredths of
+ * a second as a rule, it stays in the hand and is still `crumpling`, or stays where it lies and is still `landed`. On its
+ * way back it is `unfolding` as soon as it touches the page, a little before its place: it skids into that while it opens.
+ */
 export type BallState = 'loading' | 'crumpling' | 'flying' | 'landed' | 'returning' | 'unfolding' | 'flat' | 'faded';
 
 export interface Ball {
@@ -46,14 +55,20 @@ export interface Ball {
   readonly finished: Promise<Ball>;
   /** Width of the ball where it landed, in CSS pixels. 0 when the element faded instead. */
   readonly diameter: number;
-  /** Speed at which it arrived, in CSS pixels per second, for handing it over to physics of your own. */
+  /**
+   * Speed at which it arrived, in CSS pixels per second, for handing it over to physics of your own. Like `spin` and
+   * `spot` it is only certain once the ball is there: another ball may still hit it on the way.
+   */
   readonly velocity: { x: number; y: number };
   /** How fast it still turned by then, clockwise, in radians per second. */
   readonly spin: number;
-  /** Where its flight ends, in the window. That is not always where it was meant to: on the way another ball may hit it. Undefined before it flies. */
+  /**
+   * Where its flight ends, in the window: the point that a function in `to` gives, or anywhere in the opening of
+   * something with a rim. Undefined before it flies.
+   */
   readonly spot?: { x: number; y: number };
-  /** How it flew last, there or back. */
-  readonly flight?: Flight;
+  /** How it flew last, there or back. A 'carom' was thrown at another ball, off which it gets home: that only happens on the way back. */
+  readonly flight?: Flight | 'carom';
   /** How it was opened last. */
   readonly opening?: Opening;
   /**

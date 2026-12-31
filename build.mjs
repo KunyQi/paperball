@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8').replace(/\r\n/g, '\n'); // Git may have changed them on Windows
-const order = ['maths', 'hide', 'sketch', 'sheet', 'crease', 'sound', 'reel', 'capture', 'stage', 'flight', 'dent', 'ball', 'heap', 'gap', 'basket'];
+const order = ['maths', 'hide', 'sketch', 'sheet', 'crease', 'sound', 'reel', 'capture', 'stage', 'flight', 'traffic', 'dent', 'ball', 'heap', 'gap', 'basket'];
 
 const WORKER = "new Worker(new URL('./worker.js', import.meta.url), { type: 'module' })";
 const aside = ['maths', 'sheet', 'sound', 'reel']; // these run in other threads as well, which get them as text, for one file has no second one to load

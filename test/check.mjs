@@ -8,8 +8,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { serve } from './serve.mjs';
 import { pour } from './heap.mjs';
 import { apart, describe, noises } from './sound.mjs';
-import { BENT, bump, dent, drop, forces, knocks, rebounds, throws, tip } from './physics.mjs';
-import { DESKS, afresh, ajar, alike, beat, detour, differ, faults, litter, offbeat, pairs, queue, table, template, trace, unfolding, unlike, volley } from './variety.mjs';
+import { BENT, HELD, bump, crowd, dent, drop, forces, judge, knocks, missed, nearest, rebounds, throws, tip } from './physics.mjs';
+import { DESKS, afresh, ajar, alike, beat, detour, differ, faults, litter, offbeat, outline, pairs, queue, rich, table, template, trace, unfolding, unlike, volley } from './variety.mjs';
 import { STYLES, plan } from '../src/flight.js';
 import { random } from '../src/maths.js';
 import { OPENINGS, opening } from '../src/sheet.js';
@@ -58,6 +58,15 @@ async function each(list, what) {
   const all = []; for (const one of list) all.push(await what(one));
   return all;
 }
+/** Runs in the page before anything else. It gets its frames, its clock and its chances from here, and no other threads, so that a slow machine shows exactly what a fast one does, only later. */
+const fed = () => {
+  let waiting = [], now = 1000, a = 5; window.requestAnimationFrame = f => waiting.push(f); performance.now = () => now;
+  window.beat = step => { const due = waiting; waiting = []; now += step; for (const f of due) f(now); return now; };
+  Math.random = () => { a = (a * 48271) % 2147483647; return a / 2147483647; };
+  window.Worker = class { constructor() { throw new Error('forbidden'); } };
+};
+/** From the next page on nothing leaves a dent in a ball that flies. */
+const undented = page => page.route('**/src/dent.js', async route => { const answer = await route.fetch(); await route.fulfill({ response: answer, body: (await answer.text()).replace(/export const sunk = .*/, 'export const sunk = () => 0;') }); });
 /** Mean and share of clearly different pixels between two PNG screenshots. */
 const compare = (page, a, b) => page.evaluate(async ([a, b]) => {
   const pixels = async data => { const i = new Image(); i.src = `data:image/png;base64,${data}`; await i.decode(); return i; };
@@ -380,12 +389,13 @@ const jobs = { // the balls the bin practises with while the page is idle are in
         eye.clearRect(0, 0, 320, 200); eye.drawImage(paper, 0, 0, 320, 200);
         const { data } = eye.getImageData(0, 0, 320, 200); let x = 0, y = 0, n = 0;
         for (let i = 3; i < data.length; i += 4) if (data[i] > 240) { n++; x += (i >> 2) % 320; y += Math.floor((i >> 2) / 320); }
-        if (n) path.push([t, x / n * innerWidth / 320, y / n * innerHeight / 200, ball.state]);
+        if (n) path.push([t, x / n * innerWidth / 320, y / n * innerHeight / 200, ball.state, ...ball.pose().center]);
       }
       const steps = path.slice(1).map((p, i) => Math.hypot(p[1] - path[i][1], p[2] - path[i][2]) / Math.max(p[0] - path[i][0], 4)), turn = path.findIndex(p => p[3] === 'unfolding');
-      return { frames: path.length, fastest: Math.max(...steps), landing: Math.max(...steps.slice(Math.max(turn - 3, 0), turn + 3)), y: path.at(-1)[2] };
+      return { frames: path.length, fastest: Math.max(...steps), landing: Math.max(...steps.slice(Math.max(turn - 3, 0), turn + 3)), y: path.at(-1)[2], past: Math.min(...path.slice(turn).map(([, , , , x, y]) => Math.hypot(x - 210, y - 215))) };
     });
-    ok('the ball follows and lands where the element is by then', r.frames > 30 && r.fastest < 4 && r.landing < 3.5 && Math.abs(r.y - 335) < 8, `${r.frames} frames, at most ${r.fastest.toFixed(1)} px a ms, ${r.landing.toFixed(1)} on arrival, comes to rest at ${r.y.toFixed(0)} px`);
+    ok('nothing leads the ball there: it skids to where the place was', r.past < 12, `${r.past.toFixed(1)} px past that at the nearest, and it is 120 px farther down by then`);
+    ok('and the sheet unfolds where the element is by then, without a jump', r.frames > 30 && r.fastest < 7 && r.landing < 3.5 && Math.abs(r.y - 335) < 8, `${r.frames} frames, at most ${r.fastest.toFixed(1)} px a ms, ${r.landing.toFixed(1)} on arrival, comes to rest at ${r.y.toFixed(0)} px`);
   },
   async 'open dialogs, default target, scrolling'() {
     const page = await open(`${server.url}/test/bench.html`);
@@ -433,7 +443,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     await page.waitForSelector('.pile button:not([inert])');
     ok('one sheet throws itself, without a sound warning', !page.problems.length, page.problems.join(' | '));
     const other = await open(server.url);
-    await other.mouse.click(5, 5); await other.waitForTimeout(3600);
+    await other.keyboard.press('Shift'); await other.waitForTimeout(3600); // a click may hit a sheet that is just coming in
     ok('but not once the visitor has started', await other.locator('.pile button:not([inert])').count() === 0);
   },
   async 'graphics card lost in mid-air'() {
@@ -484,7 +494,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
   async 'no two balls are alike, and none is a sphere'() {
     const page = await open(`${server.url}/test/bench.html`);
     const shapes = await page.evaluate(async () => {
-      const card = document.querySelector('#a'), cards = Array.from({ length: 12 }, () => { const c = card.cloneNode(true); c.removeAttribute('id'); card.after(c); return c; });
+      const card = document.querySelector('#a'), cards = Array.from({ length: 36 }, () => { const c = card.cloneNode(true); c.removeAttribute('id'); card.after(c); return c; });
       const balls = cards.map((c, i) => window.crumple(c, { seed: i + 1, to: () => ({ x: 800, y: 500, diameter: 999 }) }));
       await Promise.all(balls.map(ball => ball.finished));
       return balls.map(ball => {
@@ -500,7 +510,7 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     });
     const all = key => shapes.map(shape => shape[key]).sort((a, b) => a - b), ratio = all('ratio'), vary = all('vary'), size = all('size');
     const spread = `width ratio ${ratio[0].toFixed(2)} to ${ratio.at(-1).toFixed(2)}, radius varies by ${(vary[0] * 100).toFixed()} to ${(vary.at(-1) * 100).toFixed()} %, size by a factor of ${(size.at(-1) / size[0]).toFixed(2)}`;
-    ok('none of twelve balls is round', ratio.at(-1) < .92 && vary[0] > .04 && ratio[6] < .8, spread);
+    ok('of 36 balls none is round, and one at most looks so from the side on which it comes to lie', ratio.at(-1) < .92 && vary[1] > .04 && ratio[18] < .8, `${spread}; the second roundest by ${(vary[1] * 100).toFixed()} %`);
     ok('they differ in shape and in size, though the sheet was the same', ratio.at(-1) - ratio[0] > .12 && vary.at(-1) > vary[0] * 1.6 && size.at(-1) / size[0] > 1.25, spread);
     ok('the outline handed to physics is the outline of the picture', Math.max(...shapes.map(shape => shape.off)) < .06, `off by at most ${(Math.max(...shapes.map(shape => shape.off)) * 100).toFixed(1)} % of the radius on average`);
     ok('no loose corner is cut off in the picture of a ball', shapes.every(shape => !shape.cut));
@@ -971,22 +981,48 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     const again = ACTS.map(act => table([1, 2, 3, 4].map(seed => beat(stage({ act, pieces, bin: desk.bin, window: desk.window, roll: dice(seed) })))));
     ok('and none is the same the second time', again.every(t => t.longest > t.shortest && (t.order < .999 || t.rhythm > .005)), again.map((t, i) => `${ACTS[i]} ${t.order.toFixed(2)}`).join(', '));
   },
+  // Different names are not different ways: on a full desk most of them had become the same short arch or line once. So this holds what they look like, one after the other.
+  async 'variety: ways of a whole desk'() {
+    const seen = back => rich(Array.from({ length: 36 }, (_, i) => crowd(back ? 'back' : 'bin', i + 201)).map(({ window, balls }) => ({ high: window[1], ways: balls.map(b => outline(b.body, back)).sort((a, b) => a.start - b.start) })));
+    const [there, back] = [seen(false), seen(true)], percent = n => `${(n * 100).toFixed(0)} %`, told = r => `${percent(r.plain)} plain, ${percent(r.pairs)} two of them in a row, ${percent(r.sharp)} with a sharp turn, ${percent(r.line)} a line, ${percent(r.low)} flat, ${percent(r.short)} too quick, ${percent(r.apart)} apart in ${r.count}`;
+    ok('few ways back are plain arches, and hardly ever two of them follow each other', back.plain < .58 && back.pairs < .3 && back.sharp > .28, `${told(back)}; once 62 %, 37 % and 24 %`);
+    ok('they are more than a line and long enough to be seen', back.line < .1 && back.low < .13 && back.short < .13, 'once 16 %, 18 % and 17 %');
+    ok('and each looks different from the one before it', back.apart > .175, `${percent(back.apart)} of the height of the window between them, once 16 %`);
+    ok('and so it is on the way there', there.pairs < .41 && there.line < .1 && there.short < .1 && there.apart > .16, told(there));
+  },
   // Everything that flies, knocks and falls is one world with one set of laws. What moves by rules of its own looks wrong next to the rest.
   async 'physics: the laws, without a browser'() {
     const most = list => Math.max(...list), least = list => Math.min(...list), near = list => `${least(list).toFixed(2)} to ${most(list).toFixed(2)}`;
     const flights = [...throws(false), ...throws(true)], told = flights.map(forces), bent = told.filter(f => BENT.includes(f.style)), plain = told.filter(f => !BENT.includes(f.style)), powers = told.map(f => f.power).filter(Boolean);
     ok('one gravity pulls every throw, there and back', new Set(told.map(f => f.style)).size === STYLES.length && plain.every(f => Math.abs(f.g / 4600 - 1) < .01), `${near(plain.map(f => f.g / 46))} % of it in ${plain.length} throws`);
     ok('the air holds each back with the square of its speed', powers.length > 200 && powers.every(n => Math.abs(n - 2) < .1) && told.every(f => f.c > 0), `with the power ${near(powers)} in ${powers.length} throws`);
-    const pulled = told.filter(f => f.odd > f.most || f.along > .15 || f.across > 1.02);
-    ok('and nothing else moves them but a hand, the rim, and spin with no more than their weight', !pulled.length, [...new Set(pulled.map(f => `${f.style}: ${f.odd.toFixed(2)} s, ${f.along.toFixed(2)} along, ${f.across.toFixed(2)} across`))].slice(0, 4).join('; ') || `across by ${near(bent.map(f => f.across))} weights`);
+    /** What is left when gravity, the air and the spin have had their share. A flutter and a curve go by their own law, but by one for the whole flight. */
+    const pulled = list => list.filter(f => f.odd > f.most || f.left > .02 || f.across > 1.001 || f.strange > .03).map(f => `${f.style}: ${f.odd.toFixed(3)} s, ${f.left.toFixed(3)} along, ${f.across.toFixed(3)} across, ${f.strange.toFixed(3)} off its law`);
+    const wrong = pulled(told);
+    ok('and nothing else moves them but spin with no more than their weight, and at first a hand, or the rim, but only on the way there', !wrong.length && told.every((f, i) => !f.most || !flights[i].scene.back), wrong.slice(0, 3).join('; ') || `at most ${most(told.map(f => f.left)).toFixed(4)} weights left, across by ${near(bent.map(f => f.across))}, ${most(bent.map(f => f.strange)).toFixed(3)} off the law of that`);
     const hits = flights.flatMap(rebounds);
     ok('paper bounces badly: it keeps less than .55 of its speed', hits.length > 200 && hits.every(h => h.away > .1 && h.away < .55 && h.all < 1), `${near(hits.map(h => h.away))} in ${hits.length} hits`);
-    const met = knocks(400), kinds = ['bin', 'back', 'drop', 'place'];
-    ok('two balls that knock in the air get the same push in opposite directions', met.length === 400 && met.every(k => k.lost < 1e-6 && k.hard > 1 && k.jump < .05), `at most ${most(met.map(k => k.lost)).toExponential(1)} of the momentum is lost, up to ${most(met.map(k => k.hard)).toFixed()} px/s given`);
-    ok('no energy comes out of nothing', met.every(k => k.energy < 1 + 1e-6) && met.filter(k => k.energy < .95).length > 200, `${near(met.map(k => k.energy))} of it is left`);
-    ok('and both still get to their place', kinds.every(kind => met.filter(k => k.kind === kind).length > 30) && met.every(k => k.off < .2), `at most ${most(met.map(k => k.off)).toFixed(2)} px off, ${kinds.map(kind => `${kind} ${met.filter(k => k.kind === kind).length}`).join(', ')}`);
-    ok('under the same gravity, bent aside by no more than their weight, unless a hand catches one and throws it on', met.every(k => k.held < .22) && met.filter(k => !k.held).length > 200, `aside by up to ${most(met.map(k => k.aside)).toFixed(2)} weights, ${met.filter(k => k.held).length} of ${met.length} in a hand for up to ${most(met.map(k => k.held)).toFixed(2)} s`);
-    ok('and none hangs in the air', met.every(k => k.idle < .3), `slower than 300 px/s for up to ${most(met.map(k => k.idle)).toFixed(2)} s`);
+    // Desks full of balls that all fly at once, planned as in a page. What they did is worked out from where they were.
+    const kinds = { bin: 30, back: 30, drop: 6, place: 6 }, crowds = Object.entries(kinds).flatMap(([kind, many]) => Array.from({ length: many }, (_, i) => crowd(kind, i + 1))), balls = crowds.flatMap(c => c.balls), met = crowds.map(knocks), knocked = met.flat(), both = knocked.filter(k => !k.alone);
+    const middle = (list, share = .5) => list.slice().sort((a, b) => a - b)[Math.floor((list.length - 1) * share)], bad = list => list.slice(0, 3).map(k => JSON.stringify(k, (_, v) => (typeof v === 'number' ? +v.toPrecision(3) : v))).join('; ');
+    const uneven = knocked.filter(k => k.alone || !(k.lost < 1e-6 && k.twist < 1e-6 && Math.abs(k.touch - 1) < 1e-6));
+    ok('two balls that knock in the air touch, and push each other alike, spin included', both.length > 300 && !uneven.length, bad(uneven) || `at most ${most(both.map(k => k.lost)).toExponential(1)} of the momentum and ${most(both.map(k => k.twist)).toExponential(1)} of the turning is lost in ${both.length} knocks`);
+    const odd = both.filter(k => !(k.energy < 1 + 1e-9 && k.give > .03 && k.give < .55 && k.skin > .03 && k.skin < .55 && k.slant < .9 && k.fast < 6501 && k.spin < 40.1));
+    ok('no energy comes out of nothing, and paper is no rubber there either', !odd.length && both.filter(k => k.energy < .95).length > 150, bad(odd) || `${near(both.map(k => k.energy))} of the energy is left, ${near(both.map(k => k.give))} of the speed comes back, up to ${most(both.map(k => k.slant)).toFixed(2)} of a push goes sideways`);
+    const after = balls.map(b => forces(b.body.flight)), off = pulled(after), hit = balls.filter(b => b.body.flight.bounces.some(({ on }) => on === 'ball'));
+    ok('after that nothing moves them either but gravity, the air and their own spin', hit.length > 300 && !off.length, off.slice(0, 3).join('; ') || `at most ${most(after.map(f => f.left)).toFixed(4)} weights left in ${hit.length} balls that were hit`);
+    const close = crowds.map(nearest);
+    ok('no two of them are ever in the same place', close.every(n => n > .98), `at least ${least(close).toFixed(4)} of their two radii apart`);
+    ok('everybody gets home from there', balls.every(b => missed(b) < .05), `at most ${most(balls.map(missed)).toExponential(1)} px off`);
+    ok('and one that is going to be hit flies as it was going to until then', balls.filter(b => b.anew).length > 100 && balls.every(b => b.changed < 1e-6), `off by at most ${most(balls.map(b => b.changed)).toExponential(1)} px in ${balls.reduce((sum, b) => sum + b.anew, 0)} new flights`);
+    const waits = kind => crowds.filter(c => c.kind === kind).flatMap(c => c.balls.map(b => b.wait)), busy = kind => met.filter((_, i) => crowds[i].kind === kind && crowds[i].balls.length >= 12).map(list => list.length);
+    ok('they hardly wait for that', ['bin', 'back'].every(kind => middle(waits(kind), .95) < .1 && middle(waits(kind), .99) < .4 && most(waits(kind)) < 1), Object.keys(kinds).map(kind => `${kind} ${[.5, .95, 1].map(share => middle(waits(kind), share).toFixed(3)).join(', ')} s`).join('; '));
+    ok('and there is something to see', middle(busy('bin')) >= 3 && middle(busy('back')) >= 2, `${middle(busy('bin'))} knocks on half of the full desks, ${middle(busy('back'))} on the way back`);
+    // One with a seed has promised its flight. It is never hit, and the others keep out of its way.
+    const some = Array.from({ length: 48 }, (_, i) => crowd(i % 2 ? 'back' : 'bin', i + 101, { fixed: k => k % 4 === 1 })), kept = some.flatMap(c => c.balls).filter(b => b.body.fixed), apart = (a, b) => most(Array.from({ length: 21 }, (_, i) => { const [p, q] = [a, b].map(f => f.where(f.time * i / 20)); return Math.hypot(p.x - q.x, p.y - q.y, p.angle - q.angle); }));
+    ok('a promised flight is always the same, whoever else is in the air', kept.length > 30 && kept.every(b => !b.body.flight.bounces.some(({ on }) => on === 'ball') && apart(b.body.flight, plan({ ...b.scene(), sense: b.body.sense })) < 1e-9), `${kept.length} of them`);
+    const pressed = some.filter(c => c.balls.some(b => b.body.fixed && b.wait > .49));
+    ok('the others keep out of its way, and it leaves after half a second at the latest', kept.every(b => b.wait < .51) && some.every(c => pressed.includes(c) || nearest(c) > .98) && pressed.length < some.length / 3, `after ${near(kept.map(b => b.wait))} s, on ${pressed.length} of ${some.length} desks one of them had to wait as long as that, ${least(some.filter(c => !pressed.includes(c)).map(nearest)).toFixed(4)} of the two radii apart`);
     const bumps = Array.from({ length: 400 }, (_, i) => bump(i + 1)).filter(Boolean);
     ok('two balls of the heap push each other alike, spin included', bumps.length > 350 && bumps.every(b => b.lost < .005 && b.twist < .06 && b.energy < 1 && b.given > .1), `at most ${(most(bumps.map(b => b.lost)) * 100).toFixed(2)} % of the momentum and ${(most(bumps.map(b => b.twist)) * 100).toFixed(1)} % of the turning is lost, ${near(bumps.map(b => b.energy))} of the energy is left`);
     ok('inside the bin gravity is the same', Math.abs(drop(3000) - .99) < .01, `${(drop(3000) * 100).toFixed(1)} % after a tenth of a second, with air`);
@@ -998,15 +1034,9 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     ok('a dent begins at nothing, springs back and is gone after 0.3 s', dents.every(d => d.first === 0 && d.when > .01 && d.when < .05 && d.back > d.when && d.back < .1 && d.left < .01 && d.after === 0), dents.map(d => `${d.deep.toFixed(1)} px after ${(d.when * 1000).toFixed()} ms, back after ${(d.back * 1000).toFixed()}`).join('; '));
     ok('and it is the same one in the air and in the bin', dents.every(d => d.off < .05), `at most ${(most(dents.map(d => d.off)) * 100).toFixed(1)} % of it apart`);
   },
-  // The page gets its frames and its clock from here, and no other threads, so that a slow machine shows exactly what a fast one does, only later.
   async 'physics: into the bin, against its rim, and against each other'() {
-    const page = await open(`${server.url}/test/list.html`, { viewport: { width: 1000, height: 700 } }, () => {
-      let waiting = [], now = 1000, a = 5; window.requestAnimationFrame = f => waiting.push(f); performance.now = () => now;
-      window.beat = step => { const due = waiting; waiting = []; now += step; for (const f of due) f(now); return now; };
-      Math.random = () => { a = (a * 48271) % 2147483647; return a / 2147483647; };
-      window.Worker = class { constructor() { throw new Error('forbidden'); } };
-    });
-    const { inside, apart, rim, met } = await page.evaluate(async () => {
+    const page = await open(`${server.url}/test/list.html`, { viewport: { width: 1000, height: 700 } }, fed);
+    const { inside, rim, met } = await page.evaluate(async () => {
       /** Throws all of these and tells about each one in every frame, from when it flies until a moment after it has dropped in. */
       const film = async (things, start, over) => {
         const all = things.map(start), seen = all.map(() => []);
@@ -1023,24 +1053,13 @@ const jobs = { // the balls the bin practises with while the page is idle are in
         return all.map((e, k) => ({ style: (e.ball ?? e).flight, most: (e.ball ?? e).most, seen: seen[k] }));
       };
       const lay = (many, left, top, width = 170, height = 100) => { document.body.innerHTML = Array.from({ length: many }, (_, i) => `<div class="paper" style="position:absolute;left:${left(i)}px;top:${top(i)}px;width:${width}px;height:${height}px;background:#fff">Sheet ${i}</div><div class="place" style="position:absolute;left:${35 + i * 195}px;top:530px;width:140px"></div>`).join(''); return [...document.querySelectorAll('.paper')]; };
-      let bins = [];
-      const toss = styles => (bins = [], film(lay(5, i => 20 + i * 195, () => 150), (paper, i) => {
+      const toss = styles => film(lay(5, i => 20 + i * 195, () => 150), (paper, i) => {
         const bin = window.wastebasket({ into: document.querySelectorAll('.place')[i], ready: false });
-        return bins[i] = Object.assign(bin.toss(paper, { slot: null, flight: styles[i] }), { bin: bin.element.shadowRoot.querySelector('.bin') });
-      }, list => list.filter(s => s.angle !== undefined).length > 4));
-      /** Takes them all out again, and tells how far apart a ball is from its picture in the bin while both are there. */
-      const back = async () => {
-        const apart = [], all = bins.map(e => e.back());
-        let busy = true; Promise.all(all).then(() => { busy = false; });
-        for (let i = 0; i < 5000 && busy; i++) {
-          window.beat(1000 / 120); await new Promise(done => setTimeout(done, 4)); // the lift is an animation, and takes real time
-          for (const { ball, button } of bins) if (ball.state === 'returning' && button.isConnected) { const [x, y] = ball.pose().center, q = button.getBoundingClientRect(); apart.push(Math.hypot(x - q.left - q.width / 2, y - q.top - q.height / 2)); }
-        }
-        return apart;
-      };
-      const inside = await toss(['toss', 'lob', 'flick', 'stall', 'lob']), apart = await back(), rim = await toss(['rim', 'rim', 'rim', 'rim', 'rim']);
+        return Object.assign(bin.toss(paper, { slot: null, flight: styles[i] }), { bin: bin.element.shadowRoot.querySelector('.bin') });
+      }, list => list.filter(s => s.angle !== undefined).length > 4);
+      const inside = await toss(['toss', 'lob', 'flick', 'stall', 'lob']), rim = await toss(['rim', 'rim', 'rim', 'rim', 'rim']);
       const met = await film(lay(16, i => (i % 2 ? 660 : 20), i => 230 + i * 14, 320, 220), (paper, i) => window.crumple(paper, { to: () => ({ x: i % 2 ? 180 : 820, y: 600, diameter: 120, mouth: { left: 0, right: 1000, y: 594 } }), flight: 'toss' }), list => list.length > 0 && !list.at(-1).turn);
-      return { inside, apart, rim, met };
+      return { inside, rim, met };
     });
     const speed = (a, b) => Math.hypot(b.x - a.x, b.y - a.y) / (b.now - a.now) * 1000;
     const drops = inside.map(({ style, most, seen }) => { // what a fall adds to the square of the speed, and what the air takes of it, depends only on how deep it is
@@ -1050,17 +1069,170 @@ const jobs = { // the balls the bin practises with while the page is idle are in
     ok('a ball drops into the bin as fast as it came', drops.every(d => d.before > 800 && Math.abs(d.kept - 1) < .1), drops.map(d => `${d.style} ${d.before.toFixed()} px/s, keeps ${(d.kept * 100).toFixed()} %`).join(', '));
     ok('and goes on turning the same way round', drops.filter(d => Math.abs(d.turned) > .003).length > 2 && drops.every(d => Math.abs(d.turned) < .003 || d.turned * d.turns > 0), drops.map(d => `${(d.turned * 120).toFixed(1)} then ${(d.turns * 120).toFixed(1)} rad/s`).join(', '));
     ok('without standing still at the mouth', drops.every(d => d.stops > .4), `the first step in there is ${drops.map(d => d.stops.toFixed(2)).join(', ')} of the last one outside`);
-    ok('and one that leaves the bin is never in two places', apart.length > 3 && apart.every(far => far < 2), `at most ${Math.max(...apart).toFixed(1)} px apart in ${apart.length} frames`);
-    const rims = rim.map(({ style, seen }, i) => { const s = seen.find(s => s.lean && s.turn); return { style, side: s && s.x - i * 195 - 105, lean: s?.lean }; }).filter(h => h.style === 'rim');
+    const rims = rim.map(({ style, seen }, i) => { const s = seen.find(s => s.lean && s.turn); return { style, side: s && s.x - i * 195 - 105, lean: s?.lean }; }).filter(h => h.style === 'rim' && h.lean); // one that another ball has hit before may never get there
     ok('a ball that hits the rim tips the bin to that side before it falls in', rims.length > 2 && rims.every(h => h.side * h.lean > 0), rims.map(h => `${h.side?.toFixed()} px from the middle, ${h.lean?.toFixed(2)} degrees`).join('; '));
     // How much each ball changes its speed from one frame to the next, apart from gravity: the air alone never makes that 60 px/s. Two or three that knock
     // against each other do so in the same frame, and what they get adds up to nothing. That holds exactly in the sums above. Here it shows that both get it.
+    // One that finds no way to be tossed is thrown in another style, and there a hand may push it at first.
     const frames = new Map(), hits = [], long = ([x, y]) => Math.hypot(x, y), add = list => list.reduce(([x, y], more) => [x + more[0], y + more[1]], [0, 0]);
-    for (const { seen } of met) seen.slice(2).forEach((c, k) => { const [a, b] = seen.slice(k, k + 2), change = c.turn && [(c.x - 2 * b.x + a.x) * 120, (c.y - 2 * b.y + a.y) * 120 - 4600 / 120]; if (change && long(change) > 60) frames.set(c.now, [...frames.get(c.now) ?? [], change]); });
+    for (const { style, seen } of met) seen.slice(2).forEach((c, k) => { const [a, b] = seen.slice(k, k + 2), change = c.turn && a.now > seen[0].now + (HELD[style] ?? 0) * 1000 && [(c.x - 2 * b.x + a.x) * 120, (c.y - 2 * b.y + a.y) * 120 - 4600 / 120]; if (change && long(change) > 60) frames.set(c.now, [...frames.get(c.now) ?? [], change]); });
     for (const all of frames.values()) if (all.some(change => long(change) > 200)) hits.push(all);
     const given = hits.flat().reduce((sum, change) => sum + long(change), 0), left = hits.reduce((sum, all) => sum + long(add(all)), 0);
     ok('equal sheets that meet in the air throw each other back, one as hard as the other', hits.length > 4 && left < given * .15, `${given.toFixed()} px/s given in ${hits.length} frames, ${(left / given * 100).toFixed()} % of it to one side only`);
     ok('physics: no errors', !page.problems.filter(p => !p.includes('404')).length, page.problems.join(' | '));
+  },
+  // What is seen of a landing: where the paper is drawn in each picture of a fast screen, and how far it reaches. Dents have a check of their own.
+  async 'physics: down on the page, and home'() {
+    const page = await open(`${server.url}/test/bench.html`, { viewport: { width: 1200, height: 800 } }, fed);
+    await undented(page);
+    await page.goto(`${server.url}/test/list.html`); await page.waitForFunction(() => window.crumple);
+    const { film, back } = await page.evaluate(async () => {
+      const sizes = [[320, 220], [100, 44], [180, 110], [260, 180], [60, 60], [160, 190], [420, 150], [120, 90]], rest = slow => new Promise(done => { if (slow) return setTimeout(done, 2); const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });
+      document.body.innerHTML = [...sizes, ...sizes].map(([w, h], i) => `<div class="paper" style="position:absolute;left:${20 + i * 211 % 640}px;top:${20 + i * 137 % 460}px;width:${w}px;height:${h}px;background:#fff">Sheet ${i}</div>`).join('');
+      const papers = [...document.querySelectorAll('.paper')], look = () => papers.map(p => { const { left, top, width, height } = p.getBoundingClientRect(); return [left, top, width, height, p.style.cssText, p.checkVisibility({ visibilityProperty: true })].join(); }), before = look();
+      const balls = papers.map(paper => window.crumple(paper, { to: () => ({ x: 1080, y: 700, diameter: 60 }) })), film = balls.map(() => []);
+      /** How far the paper stands out beyond its place and the ball that it was, turned like this. */
+      const out = ({ sheet: { now: { vertices } } }, [a, b, , c, d, , e, f], [x, y], [w, h], span) => { let most = 0; for (let i = 0; i < vertices.length; i += 7) { const [p, q, r] = vertices.subarray(i, i + 3), u = a * p + c * q + e * r, v = b * p + d * q + f * r; most = Math.max(most, Math.min(Math.hypot(Math.max(Math.abs(x + u) - w / 2, 0), Math.max(Math.abs(y + v) - h / 2, 0)), Math.hypot(u, v) - span)); } return most; };
+      const run = async over => {
+        for (let i = 0; i < 20000 && !over(); i++) {
+          const idle = balls.some(ball => ball.state === 'loading'); window.beat(idle ? 0 : 1000 / 240); await rest(idle);
+          balls.forEach((ball, k) => {
+            const { state } = ball; if (state !== 'returning' && state !== 'unfolding') return;
+            const pose = ball.pose(), box = papers[k].getBoundingClientRect(), [x, y, z] = pose.center, near = 1500 / (1500 - z), at = [600 + (x - 600) * near, 400 + (y - 400) * near], off = [at[0] - box.left - box.width / 2, at[1] - box.top - box.height / 2], list = film[k];
+            const last = list.at(-1), t = pose.turn, now = { state, off, turn: t, size: pose.size * near, radius: pose.sheet.now.radius, span: last?.state === 'unfolding' ? last.span : pose.sheet.span };
+            now.turned = last ? Math.acos(Math.min((t.reduce((sum, n, i) => sum + n * last.turn[i], 0) - 1) / 2, 1)) * 240 : 0;
+            if (state === 'unfolding') now.out = out(pose, t, off, [box.width, box.height], now.span) - out(pose, [1, 0, 0, 0, 1, 0, 0, 0, 1], [0, 0], [box.width, box.height], now.span);
+            list.push(now);
+          });
+        }
+      };
+      await run(() => balls.every(ball => ball.state === 'landed'));
+      let home = 0; for (const ball of balls) ball.undo().then(() => home++);
+      await run(() => home === balls.length);
+      const after = look(); return { film, back: before.every((b, i) => b === after[i]) };
+    });
+    const middle = list => list.slice().sort((a, b) => a - b)[list.length >> 1], far = ([x, y]) => Math.hypot(x, y), most = key => Math.max(...downs.map(d => d[key])), least = key => Math.min(...downs.map(d => d[key]));
+    const downs = film.map(list => {
+      const k = list.findIndex(p => p.state === 'unfolding'), speed = list.map((p, i) => (i ? [(p.off[0] - list[i - 1].off[0]) * 240, (p.off[1] - list[i - 1].off[1]) * 240] : [0, 0])), end = list.findIndex((p, i) => i > k && far(speed[i]) < 1), way = speed[k - 1], skid = list.slice(k, end);
+      const change = (values, from, to) => Math.max(...values.slice(from, to).map((v, i) => Math.abs(v - values[from + i - 1])));
+      return {
+        fast: far(way), beside: far(list[k].off), time: (end - k) / 240,
+        brake: Math.max(...speed.slice(k, end + 2).map(([x, y], i) => Math.hypot(x - speed[k + i - 1][0], y - speed[k + i - 1][1]) * 240 / 4600)),
+        bent: Math.max(...skid.map((_, i) => speed[k + i]).filter(v => far(v) > 100).map(([x, y]) => Math.acos(Math.min((x * way[0] + y * way[1]) / far([x, y]) / far(way), 1)) * 57.3)),
+        away: Math.max(...skid.map((p, i) => far(p.off) - far(list[k + i - 1].off))), left: Math.max(...list.slice(end).map(p => far(p.off))),
+        spun: change(list.map(p => p.turned), k, list.length), swells: change(list.map(p => p.size), k, k + 2), open: (list.findIndex((p, i) => i > k && p.radius > list[k - 1].radius * 1.05) - k) / 240, out: Math.max(...list.slice(k).map(p => p.out)),
+      };
+    });
+    ok('a ball that comes home comes down on the page before its place, and the page slows it down', downs.length === 16 && least('fast') > 500 && least('beside') > 2 && most('beside') < 165 && most('brake') < 14, `at ${least('fast').toFixed()} to ${most('fast').toFixed()} px/s, ${least('beside').toFixed()} to ${most('beside').toFixed()} px before it, and with at most ${most('brake').toFixed(1)} times its weight`);
+    ok('it skids on the way it came, and lies still just there', most('bent') < 32 && most('away') < .1 && most('left') < .5, `at most ${most('bent').toFixed()} degrees off its way, and ${most('left').toFixed(2)} px off its place after ${middle(downs.map(d => d.time)).toFixed(3)} s`);
+    ok('neither its turning nor its size jumps as it touches down', most('spun') < 9 && most('swells') < .01, `at most by ${most('spun').toFixed(1)} rad/s and ${(most('swells') * 100).toFixed(1)} % from one picture to the next`);
+    ok('it opens while it skids, and its corners do not stand out', middle(downs.map(d => d.open)) < .12 && most('out') < 25, `half of them have grown by a twentieth after ${middle(downs.map(d => d.open)).toFixed(3)} s; ${most('out').toFixed()} px farther out than unturned at most`);
+    ok('and every element is as it was', back);
+    ok('landing: no errors', !page.problems.filter(p => !p.includes('404')).length, page.problems.join(' | '));
+  },
+  // Twice the same throws, once without the dents. What is different is what a hit does to the picture of a ball.
+  async 'physics: the dent where a ball was hit, as it is drawn'() {
+    const [plain, dented] = await each([true, false], async without => {
+      const page = await open(`${server.url}/test/bench.html`, { viewport: { width: 1000, height: 700 } }, fed);
+      if (without) await undented(page);
+      await page.goto(`${server.url}/test/list.html`); await page.waitForFunction(() => window.crumple);
+      return page.evaluate(async () => {
+        document.body.innerHTML = Array.from({ length: 16 }, (_, i) => `<div class="paper" style="position:absolute;left:${i % 2 ? 660 : 20}px;top:${20 + i * 29}px;width:320px;height:220px;background:#fff">Sheet ${i}</div>`).join('');
+        const balls = [...document.querySelectorAll('.paper')].map((paper, i) => window.crumple(paper, { to: () => ({ x: i % 2 ? 180 : 820, y: 600, diameter: 120, mouth: { left: 0, right: 1000, y: 594 } }), flight: 'toss' })), film = [];
+        for (let i = 0; i < 20000 && !balls.every(ball => ball.state === 'landed'); i++) {
+          const idle = balls.some(ball => ball.state === 'loading'); window.beat(idle ? 0 : 1000 / 240);
+          await new Promise(done => { if (idle) return setTimeout(done, 2); const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });
+          if (!idle) film.push(balls.map(ball => { if (ball.state !== 'flying') return null; const { center: [x, y, z], size, turn, sheet } = ball.pose(), near = 1500 / (1500 - z); return { x: 500 + (x - 500) * near, y: 350 + (y - 350) * near, round: sheet.ball * .72 * size * near, turn, style: ball.flight }; }));
+        }
+        return film;
+      });
+    });
+    const dents = [], over = 75; // pictures in 0.31 s
+    let late = 0;
+    for (let k = 0; k < 16; k++) {
+      let last = null; // the last ball it has touched, and when
+      for (let i = 0; i < plain.length; i++) {
+        const a = plain[i][k], b = dented[i]?.[k]; if (!a || !b || a.style !== 'toss') continue;
+        const deep = Math.hypot(b.x - a.x, b.y - a.y) / a.round;
+        for (const [j, o] of plain[i].entries()) {
+          const p = plain[i - 1]?.[j], q = plain[i - 1]?.[k]; if (!p || !q || !o || j === k) continue;
+          const x = o.x - a.x, y = o.y - a.y, long = Math.hypot(x, y); if (long - Math.abs(long - Math.hypot(p.x - q.x, p.y - q.y)) > (a.round + o.round) * 1.02) continue; // it may touch between two pictures
+          if (!last || last.i < i - 40) dents.push(last = { dent: { deep: 0, from: i, nx: x / long, ny: y / long, until: i + 14 } });
+          else if (last.j !== j) last.dent.until = Math.min(last.dent.until, i - 1); // from here on it has two
+          Object.assign(last, { i, j });
+        }
+        if (!last || last.i < i - over) late = Math.max(late, deep);
+        const dent = last?.dent; if (!dent || deep < dent.deep || i > dent.until) continue;
+        // The picture is turned first and pressed then: what is left without the turn is the dent.
+        const x = (b.x - a.x) / a.round, y = (b.y - a.y) / a.round, pressed = (u, v) => [0, 1].map(r => [0, 1, 2].reduce((sum, c) => sum + b.turn[c * 3 + r] * (a.turn[c * 3] * u + a.turn[c * 3 + 1] * v), 0)), [u, v] = pressed(x / deep, y / deep), [p, q] = pressed(-y / deep, x / deep);
+        Object.assign(dent, { deep, at: i, way: (x * dent.nx + y * dent.ny) / deep, along: (u * x + v * y) / deep, across: (q * x - p * y) / deep });
+      }
+    }
+    const hits = dents.map(d => d.dent).filter(d => d.deep > .02), most = key => Math.max(...hits.map(h => h[key])), least = key => Math.min(...hits.map(h => h[key]));
+    ok('a ball that is hit is pressed flat where the other one touches it', hits.length > 5 && least('way') > .8 && hits.every(h => h.along < 1 - h.deep * .9 && h.across > 1), `${hits.length} dents, at most ${(Math.acos(least('way')) * 57.3).toFixed()} degrees beside the other ball; ${least('along').toFixed(2)} of its width is left along the hit, ${most('across').toFixed(2)} across`);
+    ok('by no more than three tenths of its radius, at once, and not for long', most('deep') < .301 && most('deep') > .05 && late < 1e-4, `${(most('deep') * 100).toFixed(1)} % at most, after ${(Math.max(...hits.map(h => h.at - h.from)) / 240).toFixed(3)} s, and nothing after 0.31 s`);
+  },
+  // A real page from outside: where every ball is seen in each frame, and nothing that the code says about itself. Only the dents are left out: they
+  // move the middle of a ball a little for a moment, and have a check of their own.
+  async 'physics: a full page, judged by where things are seen'() {
+    const page = await open(`${server.url}/test/bench.html`, { viewport: { width: 1000, height: 700 } }, fed);
+    await undented(page);
+    await page.goto(`${server.url}/test/list.html`); await page.waitForFunction(() => window.crumple);
+    const shoot = ([count, dense]) => page.evaluate(async ([count, dense]) => {
+      const rest = slow => new Promise(done => { if (slow) return setTimeout(done, 2); const c = new MessageChannel(); c.port1.onmessage = done; c.port2.postMessage(0); });
+      const spot = i => (dense ? [90 + i * 5 % 6 * 95, 60 + i * 7 % 5 * 85, 130, 90] : [20 + i * 397 % 620, 20 + i * 211 % 370, 150 + i * 37 % 190, 90 + i * 53 % 130]);
+      document.body.innerHTML = Array.from({ length: count }, (_, i) => { const [x, y, w, h] = spot(i); return `<div class="paper" style="position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;background:#fff">Sheet ${i}</div>`; }).join('');
+      const papers = [...document.querySelectorAll('.paper')], bin = window.wastebasket({ ready: false, room: count }), all = [], frames = [];
+      const look = ({ ball, button }) => {
+        const state = ball?.state, waits = ball?.waits !== undefined, air = state === 'flying' || state === 'returning', pose = air || state === 'crumpling' || state === 'unfolding' || (state === 'landed' && (waits || button?.classList.contains('leaving'))) ? ball.pose() : null;
+        const box = button?.isConnected ? button.getBoundingClientRect() : null, [x, y, z] = pose?.center ?? [], near = 1500 / (1500 - z);
+        return {
+          state, waits, style: air ? ball.flight : undefined, lies: box && [box.left + box.width / 2, box.top + box.height / 2],
+          drawn: pose && [innerWidth / 2 + (x - innerWidth / 2) * near, innerHeight / 2 + (y - innerHeight / 2) * near, pose.sheet.ball * .72 * pose.size * near, pose.sheet.span * pose.size * near], // as seen, and how far it reaches, on average and with its farthest corner
+          down: state === 'unfolding' ? { x, y, round: pose.sheet.ball * .72 } : undefined, // on the page
+        };
+      };
+      const run = async (start, over) => {
+        for (let i = 0, k = 0; i < 20000 && !(k === count && over()); i++) {
+          const idle = all.some(({ ball }) => !ball || ball.state === 'loading'); // time stands still until all are ready
+          if (!idle && k < count && frames.length % (dense ? 4 : 8) === 0) start(k++);
+          window.beat(idle ? 0 : 1000 / 120);
+          await rest(idle || all.some(({ ball }) => ball?.state === 'unfolding'));
+          if (!idle) frames.push({ balls: all.map(look) });
+        }
+      };
+      let calm = 0, home = 0, leap = 0;
+      const { prototype } = (await import('/src/traffic.js')).Traffic, { still } = prototype, told = new Map();
+      prototype.still = function (body, at, from, to) { if (told.has(body)) leap = Math.max(leap, Math.abs(from - told.get(body))); told.set(body, from); still.call(this, body, at, from, to); };
+      await run(k => { all.push(bin.toss(papers[k], { slot: null })); }, () => all.every(e => e.button) && ++calm > 60);
+      await run(k => { all[k].back().then(() => home++); }, () => home === count);
+      prototype.still = still;
+      const { left, width, top, height } = bin.element.getBoundingClientRect();
+      return {
+        frames, home, leap, told: told.size, view: [innerWidth, innerHeight], rim: [left + width * 8 / 168, left + width * 160 / 168, top + height * 24 / 184],
+        papers: papers.map(p => { const box = p.getBoundingClientRect(); return { w: box.width, h: box.height, x: box.left + box.width / 2, y: box.top + box.height / 2, seen: p.checkVisibility({ visibilityProperty: true }) }; }),
+      };
+    }, [count, dense]);
+    const film = await shoot([12, false]);
+    const down = film.papers.map(({ x, y }, k) => { const far = ball => Math.hypot(ball.drawn[0] - x, ball.drawn[1] - y), opens = film.frames.map(f => f.balls[k]).filter(ball => ball?.state === 'unfolding'); return [far(opens[0]), far(opens.at(-1))]; });
+    const { free, led, pushes, nearest: near, twice, knocks: { flying, returning }, steady, waits } = judge(film), lost = pushes.map(p => p.lost).sort((a, b) => a - b); // from one frame to the next the air takes a little as well
+    ok('on a page as well nothing leads a ball: it only turns off its way where it touches something', !led.length, led.slice(0, 3).join('; ') || `at most ${free.toFixed(3)} weights left between two hits`);
+    ok('they hit each other there, one as hard as the other, and heavy ones are harder to move', flying && returning && flying + returning > 3 && lost[lost.length >> 1] < .05 && lost.filter(n => n > .2).length < lost.length / 4, `${flying} times on the way there and ${returning} times on the way back, half of them with less than ${(lost[lost.length >> 1] * 100).toFixed(1)} % of it to one side only`);
+    ok('and are never in the same place', near > .98, `at least ${near.toFixed(4)} of their two radii apart`);
+    // Those that hang in the hand as a ball already, for a tenth of a second at least, and those that have just come down, until a tenth of a second after they lie still.
+    const crowded = await shoot([24, true]), resting = crowded.papers.flatMap((_, k) => {
+      const mine = crowded.frames.map(f => f.balls[k]), off = mine.findIndex(ball => ball?.state === 'flying'), on = mine.findIndex(ball => ball?.state === 'unfolding'), still = mine.findIndex((ball, i) => i > on && Math.hypot(ball.drawn[0] - mine[i - 1].drawn[0], ball.drawn[1] - mine[i - 1].drawn[1]) < .01);
+      return [[off - 12, off], [on, still + 11]].flatMap(([from, to]) => mine.slice(from, to).flatMap((ball, i) => crowded.frames[from + i].balls.flatMap((other, j) => (j !== k && (other?.state === 'flying' || other?.state === 'returning') && other.drawn ? [Math.hypot(ball.drawn[0] - other.drawn[0], ball.drawn[1] - other.drawn[1]) / (ball.drawn[2] + other.drawn[2])] : []))));
+    });
+    ok('none flies through one that still hangs in the hand, or has just come down', resting.length > 300 && Math.min(...resting) > .97, `at least ${Math.min(...resting).toFixed(3)} of their two radii apart`);
+    ok('and the others know in time when it is going to hang there', crowded.told === 24 && crowded.leap < 1 / 100, `what is told about ${crowded.told} of them changes by at most ${(crowded.leap * 1000).toFixed(1)} ms from one frame to the next`);
+    ok('each is seen once in every frame, in the air or in the bin', !twice.length, twice.slice(0, 4).join('; '));
+    ok('and goes out over the rim without a stop', steady.every(n => n > .4), `the slowest at ${Math.min(...steady).toFixed(2)} of its speed`);
+    const bends = crowded.papers.map((_, k) => { const mine = crowded.frames.map(f => f.balls[k]), out = mine.findIndex(ball => ball?.state === 'returning'), [[a, b], [c, d]] = [[mine[out - 2].lies, mine[out - 1].lies], [mine[out].drawn, mine[out + 1].drawn]], [u, v] = [Math.atan2(b[1] - a[1], b[0] - a[0]), Math.atan2(d[1] - c[1], d[0] - c[0])]; return Math.abs((v - u + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * 57.3; }).sort((a, b) => a - b);
+    ok('in the direction in which it was pulled', bends[12] < 12, `half of them within ${bends[12].toFixed()} degrees of it, the worst within ${bends.at(-1).toFixed()}`);
+    ok('none waits for long', waits.filter(t => t < .1).length >= waits.length * .9 && Math.max(...waits) < 1, `at most ${Math.max(...waits).toFixed(3)} s`);
+    ok('all come down a little before their own place, and lie in it again', film.home === 12 && film.papers.every(p => p.seen) && down.every(([first, last]) => first < 165 && last < .5), `at most ${Math.max(...down.map(d => d[0])).toFixed()} px before it`);
+    ok('a full page: no errors', !page.problems.filter(p => !p.includes('404')).length, page.problems.join(' | '));
   },
   async 'variety: the real desk, cleared five times'() {
     const page = await open(`${server.url}${DESK}`);
