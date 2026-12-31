@@ -3,15 +3,16 @@ on:
   push: { branches: [main] }
   pull_request:
 permissions: { contents: read }
+concurrency: { group: "test-${{ github.ref }}", cancel-in-progress: true }
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        part: [1/4, 2/4, 3/4, 4/4] # these machines draw without a graphics card, so each gets a quarter of the work
+        part: [1/6, 2/6, 3/6, 4/6, 5/6, 6/6] # these machines draw without a graphics card, so each gets only a part of the work
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
