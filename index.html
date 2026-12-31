@@ -556,7 +556,7 @@ async function play(show) {
 }
 
 /** Throws what the cue says, unless it has gone already: with the inbox, or because somebody was quicker. */
-const fling = ({ piece, pace, flight }) => (gone(piece) ? null : toss(piece, { pace, flight }));
+const fling = ({ piece, flight }) => (gone(piece) ? null : toss(piece, { flight }));
 
 $('#clear').addEventListener('click', () => play(async () => {
   const under = [];
@@ -663,7 +663,7 @@ async function showAll() {
   }
   while (busy()) await pause(100);
   const box = inbox.cloneNode(true);
-  for (const part of box.querySelectorAll('[data-name], [data-t]')) for (const name of ['data-name', 'data-t']) part.removeAttribute(name);
+  for (const part of [box, ...box.querySelectorAll('[data-name], [data-t]')]) for (const name of ['data-name', 'data-t']) part.removeAttribute(name);
   box.style.width = '480px';
   backstage.replaceChildren(document.createElement('div'));
   backstage.firstChild.append(box);

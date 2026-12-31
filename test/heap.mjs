@@ -14,7 +14,7 @@ export function pour(times, count = 10, small = 24, large = small + 20) {
         body.outline = Array.from({ length: 18 }, (_, i) => { const a = i / 18 * Math.PI * 2 - way; return r * .92 / Math.hypot(Math.cos(a), Math.sin(a) / long) * (1 - .12 * (1 + Math.sin(a * 3 + bumps[0])) / 2 - .08 * (1 + Math.sin(a * 5 + bumps[1])) / 2); });
         heap.add(body); list.push(body);
       }
-      for (let i = 0; i < 4; i++) heap.step(1 / 240);
+      for (let i = 0; i < 4; i++) heap.tick();
       frames++;
       quiet = list.length < count || heap.restless() ? 0 : quiet + 1;
     }

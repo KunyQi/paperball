@@ -1,11 +1,14 @@
 // The bin in the corner. It takes whatever is thrown at it, holds the balls, and gives each one back when it is clicked.
 
 import { crumple, prepare } from './ball.js';
-import { GIVE, Heap, RAYS, WALL } from './heap.js';
+import { BULGE, flat } from './dent.js';
+import { GRAVITY } from './flight.js';
+import { GIVE, Heap, RAYS, TICK, WALL, weigh } from './heap.js';
 import { gliding, rearrange, settled } from './gap.js';
 import { hide } from './hide.js';
 import { TAU, clamp } from './maths.js';
 import { wires } from './sound.js';
+import { moment } from './stage.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const WIDTH = 168, HEIGHT = 184; // of the drawing
@@ -18,7 +21,7 @@ const LOOK = `
 .bin, .pile, svg, .paper { position: absolute; inset: 0; }
 .bin { transform-origin: 50% 100%; }
 svg { width: 100%; height: 100%; overflow: visible; fill: none; stroke: currentColor; }
-button { all: unset; position: absolute; left: 50%; top: 50%; aspect-ratio: 1; will-change: translate, rotate; border-radius: 50%; cursor: pointer; pointer-events: none; }
+button { all: unset; position: absolute; left: 50%; top: 50%; aspect-ratio: 1; will-change: translate, rotate, transform; border-radius: 50%; cursor: pointer; pointer-events: none; }
 button:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
 button > * { display: block; width: 100%; height: 100%; }
 .paper { pointer-events: auto; }
@@ -44,6 +47,8 @@ function mesh() {
 
 /** The CSS translation that centres a ball of radius r on a point of the drawing, whatever size the bin has on screen. */
 const at = (x, y, r) => `${(x - WIDTH / 2 - r) / r * 50}% ${(y - HEIGHT / 2 - r) / r * 50}%`;
+/** How loud a knock is, from 0 to 1. */
+const loud = speed => (speed / 2500) ** 1.2;
 const frames = () => new Promise(requestAnimationFrame);
 /** Calls something that belongs to the page. If that goes wrong the page hears of it, and the paper flies on. */
 const ask = async what => { try { return await what(); } catch (error) { reportError(error); } };
@@ -208,9 +213,11 @@ class Basket {
     entry.leave(entry);
     await ball.finished;
     if (!entry.size) this.#mouth(entry, ball); // a sheet that only faded was never thrown
-    const wide = this.#host.offsetWidth || WIDTH, unit = WIDTH / wide, { x, y } = ball.velocity, r = (ball.diameter || wide * entry.size) * unit / 2;
+    const { left, width } = this.#host.getBoundingClientRect(), deep = .44 - entry.size / 4;
+    if (ball.spot && width) entry.off = clamp((ball.spot.x - left) / width - .5, -deep, deep); // another ball may have knocked it off its way
+    const wide = this.#host.offsetWidth || WIDTH, unit = WIDTH / wide, { x, y } = ball.velocity, [sx, sy, su, sv] = ball.sunk.map(n => n * unit), r = (ball.diameter || wide * entry.size * .6) * unit / 2; // without its loose corners, which a picture has and a plain ball has not
     const button = entry.button = document.createElement('button');
-    entry.body = { x: WIDTH / 2 + entry.off * WIDTH, y: 18, vx: x * unit * .4, vy: y * unit * .5, r, angle: 0, spin: (Math.random() - .5) * 16, outline: ball.outline(RAYS)?.map(reach => reach * unit * GIVE) ?? Array(RAYS).fill(r * GIVE), button, ball };
+    entry.body = { x: WIDTH / 2 + entry.off * WIDTH, y: 18, vx: x * unit, vy: y * unit, most: (ball.most ?? 3000) * unit, sx, sy, su, sv, r, angle: 0, spin: ball.spin, outline: ball.outline(RAYS)?.map(reach => reach * unit * GIVE) ?? Array(RAYS).fill(r * GIVE), button, ball };
     // Only the paper itself takes clicks. The round picture around it would cover the neighbours.
     const paper = Object.assign(document.createElement('span'), { className: 'paper' });
     paper.style.clipPath = `polygon(${entry.body.outline.map((v, i) => { const a = i / RAYS * TAU, out = v / GIVE / r * 50; return `${(50 + Math.cos(a) * out).toFixed(1)}% ${(50 + Math.sin(a) * out).toFixed(1)}%`; })})`;
@@ -220,6 +227,7 @@ class Basket {
     button.addEventListener('click', event => { event.stopPropagation(); entry.back(); });
     entry.label = entry.label;
     if (this.#heap.bodies.size >= this.room) this.#discard();
+    this.#heap.pull = GRAVITY * unit; // the same as outside, however large the bin is
     this.#heap.add(entry.body);
     this.#show();
     this.#pile.append(button);
@@ -248,7 +256,9 @@ class Basket {
     button.classList.add('leaving');
     this.#heap.remove(body);
     this.#wake(); // whatever lay on top of it comes down
-    if (!this.#calm) await button.animate({ translate: [at(body.x, body.y, body.r), at(WIDTH / 2 + entry.off * WIDTH, 18, body.r)], rotate: [`${body.angle}rad`, `${Math.round(body.angle / TAU) * TAU}rad`] }, { duration: 60 + body.y, easing: 'cubic-bezier(.3,.1,.7,1)', fill: 'forwards' }).finished;
+    // One pull takes it out: it is at its fastest at the rim, about as fast as it flies on from there.
+    const { translate, rotate, transform } = button.style;
+    if (!this.#calm) await button.animate({ translate: [translate, at(WIDTH / 2 + entry.off * WIDTH, 18, body.r)], rotate: [rotate, `${Math.round(body.angle / TAU) * TAU}rad`], transform: [transform || 'none', 'none'] }, { duration: Math.max((body.y - 18) * 1.15, 60), easing: 'cubic-bezier(.4,0,.9,.6)', fill: 'forwards' }).finished;
     const back = entry.ball.undo(element);
     this.#returning.set(element, back);
     frames().then(frames).then(() => button.remove());
@@ -275,11 +285,18 @@ class Basket {
 
   /** Where this ball goes in, and how big it looks there: a large sheet makes a large ball, squeezed a little to fit the bin. */
   #mouth(entry, ball) {
-    const box = this.#host.getBoundingClientRect(), crowd = clamp(Math.sqrt(14 / this.room), .8, 1); // the more it holds, the smaller they are
+    const box = this.#host.getBoundingClientRect(), crowd = clamp(Math.sqrt(14 / this.room), .7, 1); // the more it holds, the smaller they are
     entry.size ??= clamp(.45 * Math.sqrt((ball.diameter || 100) / 150), .26, .56) * crowd;
     entry.off ??= (Math.random() - .5) * .34;
-    const side = at => box.left + box.width * at / WIDTH;
-    return { x: box.left + box.width * (.5 + entry.off), y: box.top + box.height * .1, diameter: box.width * entry.size, mouth: { left: side(8), right: side(160), y: box.top + box.height * WALL.top / HEIGHT } };
+    const side = at => box.left + box.width * at / WIDTH, unit = WIDTH / box.width;
+    /** A ball in the air hits the rim: the bin rocks, and its wires ring. */
+    const struck = (ball, { x, y, nx, ny, hard, radius }) => {
+      const push = weigh((radius * unit / 2) ** 2) * hard * unit * 1.4; // but for its loose corners it is half as large; it is stopped, and thrown back a little slower
+      this.#heap.strike((x - box.left) * unit, (y - box.top) * unit, nx * push, ny * push);
+      this.#wake();
+      if (this.sound) ball.knock(loud(hard * unit), x, this.#wires, false);
+    };
+    return { x: box.left + box.width * (.5 + entry.off), y: box.top + box.height * .1, diameter: box.width * entry.size, mouth: { left: side(8), right: side(160), y: box.top + box.height * WALL.top / HEIGHT, struck } };
   }
 
   /** The bin is full: the oldest ball goes for good, and the rest come down on its place. */
@@ -305,16 +322,20 @@ class Basket {
   }
 
   #show() {
-    this.#heap.show(({ button, r }, x, y, angle) => {
-      button.style.translate = at(x, y, r);
+    this.#heap.show(({ button, r, mean }, x, y, angle, sx, sy) => {
+      // Where it has been hit it is pressed flat, and its middle has gone on a little that way.
+      const far = Math.hypot(sx, sy), less = flat(far, mean), on = less * mean / (far || 1), more = 1 + BULGE * less, both = less + BULGE * less, turn = Math.atan2(sy, sx) - angle, c = Math.cos(turn), s = Math.sin(turn);
+      button.style.translate = at(x + sx * on, y + sy * on, r);
       button.style.rotate = `${angle}rad`;
+      button.style.transform = less > .003 ? `matrix(${more - both * c * c},${-both * c * s},${-both * c * s},${more - both * s * s},0,0)` : '';
     }, lean => { this.#bin.style.rotate = Math.abs(lean) > .02 ? `${lean}deg` : ''; });
   }
 
   #wake() {
     if (this.#calm) { this.#heap.rest(); this.#show(); return; }
     if (this.#clock) return;
-    this.#clock = performance.now();
+    this.#clock = moment();
+    this.#heap.pass(TICK); // what is shown is one step old, and nothing should stand still at first
     const beat = now => {
       const moving = this.#heap.pass(clamp((now - this.#clock) / 1000, 0, 1 / 30));
       this.#clock = moving ? now : 0;
@@ -336,7 +357,7 @@ class Basket {
         if (now - (body.heard ?? -1e3) < 55) continue;
         if (!few--) break;
         body.heard = now;
-        body.ball?.knock((speed / 1000) ** 1.2, box.left + body.x / WIDTH * box.width, wall ? this.#wires : null, floor);
+        body.ball?.knock(loud(speed), box.left + body.x / WIDTH * box.width, wall ? this.#wires : null, floor);
       }
     }
     knocks.clear();

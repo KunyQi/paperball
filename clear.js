@@ -1,4 +1,4 @@
-// How the desk is cleared, and how everything comes back: when each piece goes, how fast, and in what kind of throw.
+// How the desk is cleared, and how everything comes back: when each piece goes, and in what kind of throw.
 // Only numbers go in and come out, so all of it can be tried without a page. An act is an idea, not a recording:
 // direction, tempo and order inside it are drawn anew each time.
 
@@ -45,33 +45,33 @@ const about = (list, spot, roll) => { const far = new Map(list.map(p => [p, from
 
 /**
  * Each act gets the pieces, the dice, and the bin. `whole` is how likely the inbox goes with the mails still in it.
- * `pace` and `flight` say how a piece is thrown: this act has one of these flights in it, or none (null), and the ball picks
+ * `flight` says how a piece is thrown: this act has one of these flights in it, or none (null), and the ball picks
  * its own. Even then only about two in three go that way, or one throw would look like the other. `last` is how the last one goes.
  */
 const shows = {
   /** An arm over the desk, from either side, a little slanted. */
-  sweep: { whole: .6, pace: [1.05, 1.3], flight: ['drive', 'curve', null], play: (list, roll) => wave(list, along((roll() < .5 ? 0 : Math.PI) + span(roll, -.5, .5)), span(roll, 750, 1350) * crowd(list), roll, .3) },
+  sweep: { whole: .6, flight: ['drive', 'curve', null], play: (list, roll) => wave(list, along((roll() < .5 ? 0 : Math.PI) + span(roll, -.5, .5)), span(roll, 750, 1350) * crowd(list), roll, .3) },
 
   /** Everything, now. */
-  rush: { whole: .8, pace: [1.05, 1.6], play: (list, roll) => { const gap = span(roll, 24, 38); return beat(shuffled(list, roll), () => gap * span(roll, .6, 1.4)); } },
+  rush: { whole: .8, play: (list, roll) => { const gap = span(roll, 24, 38); return beat(shuffled(list, roll), () => gap * span(roll, .6, 1.4)); } },
 
   /** One, and nothing. Another. Then more and more of them, and all the rest. */
-  popcorn: { whole: .5, pace: [.95, 1.35], flight: ['flick', null], play: (list, roll) => {
+  popcorn: { whole: .5, flight: ['flick', null], play: (list, roll) => {
     const first = span(roll, 480, 700), less = span(roll, .66, .76);
     return beat(shuffled(list, roll), i => Math.max(first * less ** (i - 1), 26) * span(roll, .75, 1.25));
   } },
 
   /** The nearest to the bin first, then in widening circles. */
-  ripple: { whole: .6, pace: [.9, 1.15], play: (list, roll, bin) => wave(list, about(list, bin, roll), span(roll, 1100, 1800) * crowd(list), roll, .9) },
+  ripple: { whole: .6, play: (list, roll, bin) => wave(list, about(list, bin, roll), span(roll, 1100, 1800) * crowd(list), roll, .9) },
 
   /** The far corner first, slowly, and faster towards the bin. */
-  reel: { whole: .5, pace: [1, 1.3], play: (list, roll, bin) => {
+  reel: { whole: .5, play: (list, roll, bin) => {
     const long = span(roll, 1500, 2100) * crowd(list), n = list.length, rush = span(roll, 1.4, 2.4);
     return sorted(list, about(list, bin, roll)).reverse().map((p, i) => ({ p, at: long * (1 - (1 - (i + (i && roll() - .5) * .9) / n) ** rush) }));
   } },
 
   /** Round and round the middle of the desk like the hand of a clock, and what lies in the middle last. */
-  clock: { whole: .7, pace: [.95, 1.2], flight: ['loop', 'windup', null], play: (list, roll) => {
+  clock: { whole: .7, flight: ['flutter', 'windup', null], play: (list, roll) => {
     const mean = i => list.reduce((sum, p) => sum + middle(p)[i], 0) / list.length, hub = { x: mean(0), y: mean(1) }, far = Math.max(...list.map(from(hub))) || 1;
     const start = roll() * Math.PI * 2, way = roll() < .5 ? -1 : 1, full = Math.PI * 2;
     const turn = new Map(list.map(p => { const [x, y] = middle(p), angle = (Math.atan2(y - hub.y, x - hub.x) - start) * way; return [p, ((angle % full) + full) % full / full + (from(hub)(p) < far * .36 ? 1 : 0)]; }));
@@ -79,23 +79,23 @@ const shows = {
   } },
 
   /** Three or four handfuls: by chance, or one part of the desk after the other. */
-  volleys: { whole: .7, pace: [1, 1.25], play: (list, roll) => {
+  volleys: { whole: .7, play: (list, roll) => {
     const angle = roll() * Math.PI * 2, order = roll() < .5 ? shuffled(list, roll) : sorted(list, along(angle));
     return handfuls(order, Math.min(roll.between(3, 4), list.length), span(roll, 440, 640), roll);
   } },
 
   /** The small stuff first and quickly. A pause. And then the biggest one. */
-  finale: { whole: 1, pace: [1.05, 1.35], last: { pace: .85, flight: ['swirl', 'rim', 'lob', 'bank'] }, play: (list, roll) => {
+  finale: { whole: 1, last: ['swirl', 'rim', 'lob', 'bank'], play: (list, roll) => {
     const order = sorted(list, p => bulk(p) * span(roll, .7, 1.3)), biggest = sorted(list, bulk).at(-1), rest = order.filter(p => p !== biggest), gap = span(roll, 55, 95) / crowd(list);
     const cues = beat(rest, () => gap * span(roll, .7, 1.3));
     return [...cues, { p: biggest, at: (cues.at(-1)?.at ?? 0) + span(roll, 650, 950) }];
   } },
 
   /** Down from the top, in drops: nearly in order, never quite. */
-  rain: { whole: .4, pace: [.85, 1.2], flight: ['stall', null], play: (list, roll) => wave(list, along(Math.PI / 2 + span(roll, -.2, .2)), span(roll, 1300, 2100) * crowd(list), roll, 1.6) },
+  rain: { whole: .4, flight: ['stall', null], play: (list, roll) => wave(list, along(Math.PI / 2 + span(roll, -.2, .2)), span(roll, 1300, 2100) * crowd(list), roll, 1.6) },
 
   /** One after the other, always to the next one that lies nearest, in no hurry at all. */
-  marksman: { whole: 0, pace: [.7, .82], flight: ['lob'], play: (list, roll) => {
+  marksman: { whole: 0, flight: ['lob'], play: (list, roll) => {
     const rest = [...list], order = rest.splice(roll.between(0, rest.length - 1), 1);
     while (rest.length) { const [x, y] = middle(order.at(-1)), next = sorted(rest, from({ x, y }))[0]; order.push(rest.splice(rest.indexOf(next), 1)[0]); }
     const gap = Math.min(span(roll, 215, 270), LONG / list.length);
@@ -103,14 +103,14 @@ const shows = {
   } },
 
   /** Most of it in one go, a few more, and then the one that was overlooked. */
-  forgotten: { whole: .5, pace: [1, 1.4], last: { pace: .85, flight: ['swirl', 'loop', 'lob', 'stall'] }, play: (list, roll) => {
+  forgotten: { whole: .5, last: ['swirl', 'flutter', 'lob', 'stall'], play: (list, roll) => {
     const forgotten = roll.of(sorted(list, bulk).slice(0, Math.ceil(list.length / 2))), rest = shuffled(list.filter(p => p !== forgotten), roll), most = Math.ceil(rest.length * span(roll, .6, .75));
     const cues = beat(rest, i => (i < most ? span(roll, 18, 48) : span(roll, 130, 330)));
     return [...cues, { p: forgotten, at: (cues.at(-1)?.at ?? 0) + span(roll, 800, 1150) }];
   } },
 
   /** Two hands: one works on the left and one on the right, from the edges to the middle or the other way round. */
-  hands: { whole: .5, pace: [.95, 1.25], play: (list, roll) => {
+  hands: { whole: .5, play: (list, roll) => {
     const order = sorted(list, along(0)), half = Math.ceil(order.length / 2), left = order.slice(0, half), right = order.slice(half).reverse(), gap = Math.min(span(roll, 170, 250), LONG / half);
     if (roll() < .4) { left.reverse(); right.reverse(); }
     return [left, right].flatMap((side, hand) => beat(side, () => gap * span(roll, .92, 1.08)).map(cue => ({ ...cue, at: cue.at + hand * gap * .16 })));
@@ -180,14 +180,14 @@ const numbered = pieces => pieces.map((p, index) => ({ ...p, index }));
  */
 export function stage({ act, avoid, pieces, bin, roll, most = LONG }) {
   act = pick(ACTS, act, avoid, roll);
-  const { whole, pace: [slow, fast], last, flight, play } = shows[act], all = numbered(pieces);
+  const { whole, last, flight, play } = shows[act], all = numbered(pieces);
   const carried = roll() < whole ? all.filter(p => all[p.inside]) : [], list = all.filter(p => !carried.includes(p));
   const cues = list.length ? tidy(play(list, roll, bin), most, roll, HANDS) : [];
   nest(cues, true);
   const style = flight && roll.of(flight), end = cues.at(-1)?.at ?? 0;
   const how = (cue, i) => {
-    const final = last && i === cues.length - 1, name = final ? roll.of(last.flight) : roll() < .65 && (cue.flight ?? style);
-    return { piece: cue.p.index, at: cue.at, pace: final ? last.pace : +span(roll, slow, fast).toFixed(2), ...(name && { flight: name }) };
+    const final = last && i === cues.length - 1, name = final ? roll.of(last) : roll() < .65 && (cue.flight ?? style);
+    return { piece: cue.p.index, at: cue.at, ...(name && { flight: name }) };
   };
   return { act, cues: [
     ...cues.map(how),

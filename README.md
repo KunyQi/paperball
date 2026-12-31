@@ -22,7 +22,7 @@ Whatever you delete crumples like real paper and lands in the bin. A click on th
 - **It is folded, not faked.** A sheet that cannot stretch is squeezed until it buckles. No two balls are alike: long ones, squat ones, hard ones, loose ones with a corner sticking out.
 - **It undoes.** Deleting is only fun when it is safe. You are told when something is gone for good, and only then need to delete it.
 - **It keeps up with fast screens.** The paper has a new shape in every frame, at 60 or at 240 Hz. The sums are done in threads of their own, so clearing a whole desk at once does not hold up your page.
-- **No dependencies.** One file, 39 KB gzipped.
+- **No dependencies.** One file, 44 KB gzipped.
 
 It does one thing. It is no animation library, there are no other materials and no particles, and there is no game in it.
 
@@ -124,7 +124,7 @@ ball.undo()         // it comes back and smooths itself out
 |---|---|---|
 | `to` | | An element: the ball drops in behind its top edge. A function returning `{ x, y, diameter }`: it stops exactly there. Nothing: it falls off the bottom of the window. |
 | `seed` | random | The same number always gives the same creases, and the same flight from the same place. |
-| `flight` | chance | One of `toss`, `lob`, `drive`, `stall`, `curve`, `windup`, `flick`, `loop`, `bank`, `ceiling`, `skip`, `rim`, `swirl`. One that has no room where the paper is gives way to another. |
+| `flight` | chance | One of `toss`, `lob`, `drive`, `stall`, `curve`, `windup`, `flick`, `flutter`, `bank`, `ceiling`, `skip`, `rim`, `swirl`. One that has no room where the paper is gives way to another. |
 | `pace` | `1` | `2` flies twice as fast, both ways. |
 | `sound`, `motion` | `false` | As above. |
 
@@ -132,14 +132,14 @@ ball.undo()         // it comes back and smooths itself out
 |---|---|
 | `lifted`, `finished` | Promises: the ball has left the page; it has landed, or after `undo()`, the element is flat again. |
 | `undo(element?, { opening }?)` | Brings it back. The element has to be in its place again. If there is a new element for the same thing, pass that one. `opening` is how it smooths out, by chance unless you say: `spring`, `corners`, `page`, `tugs`, `middle`, `roll`, `relax`, `palm`. |
-| `picture()`, `outline(rays?)`, `diameter`, `velocity` | The landed ball as a canvas, and its shape, size and speed, for physics of your own. |
+| `picture()`, `outline(rays?)`, `diameter`, `velocity`, `spin`, `spot` | The landed ball as a canvas, and its shape, size, speed, spin and place in the window, for physics of your own. |
 | `state` | `loading`, `crumpling`, `flying`, `landed`, `returning`, `unfolding`, `flat` or `faded`. |
 
 `prepare()` does the one-off work of the first sheet while the page is idle. The bin calls it by itself.
 
 ## Crumple any page
 
-On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page** to your bookmarks bar. On any other page, click it there: whatever you click next is thrown away, a click on a ball brings it back, and Esc puts everything as it was. Nothing is sent anywhere. The bookmark holds the whole program, about 116,000 characters, which is more than Firefox allows.
+On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page** to your bookmarks bar. On any other page, click it there: whatever you click next is thrown away, a click on a ball brings it back, and Esc puts everything as it was. Nothing is sent anywhere. The bookmark holds the whole program, about 129,000 characters, which is more than Firefox allows.
 
 ## Good to know
 
@@ -156,7 +156,7 @@ On the [demo page](https://kunyqi.github.io/paperball/), drag **Crumple any page
 2. The texture goes onto a mesh of about 1,500 points. Its edges resist stretching, but it bends freely along a random network of creases. Web Workers move those points a little ahead of time, 120 steps a second, and the page only shows them.
 3. A closing hand squeezes the sheet in three grips. Chance decides its shape each time: where palm and fingers press flat, how tight it gets, and which parts of the edge slip out.
 4. A shadow map from the light's side, fine crease normals and a little light shining through do the rest.
-5. In the bin each ball is a rigid body with its own uneven outline, so it tips, wedges and comes down when the one below it is taken out.
+5. In the air one gravity pulls every ball, drag grows with the square of its speed, and two that meet knock each other off course. In the bin each ball is a rigid body with its own uneven outline, so it tips, wedges and comes down when the one below it is taken out.
 
 There are 13 ways to throw it, from a flat drive to a run round the rim, and each comes out differently every time. The way back is a new one. There the same sheet is opened in one of 8 ways: it springs open, is tugged at two corners, unrolls, or lies there for a moment and slowly relaxes. Its creases fade last.
 
@@ -168,7 +168,7 @@ npm start       # the demo on http://127.0.0.1:5178
 npm test        # drives Microsoft Edge; BROWSER=chromium, firefox or webkit uses Playwright's own, PART=2/6 does a sixth of it
 ```
 
-What the tests hold on to: a new shape in every frame at 240 Hz, sharp text on an ordinary screen, no two balls alike, and no edge that jumps when a list closes up. `test/frames.mjs` counts missed frames and names what ran in them, `test/film.mjs` lays an animation out frame by frame, `test/desk.mjs` takes pictures of several random desks, and `test/record.mjs` makes the picture at the top.
+What the tests hold on to: a new shape in every frame at 240 Hz, sharp text on an ordinary screen, no two balls alike, one gravity for all of them, no push without the same push back, and no edge that jumps when a list closes up. `test/frames.mjs` counts missed frames and names what ran in them, `test/film.mjs` lays an animation out frame by frame, `test/desk.mjs` takes pictures of several random desks, and `test/record.mjs` makes the picture at the top.
 
 The 31 kinds of small things on the demo's desk, from parking fines to a lost sock, live in [widgets.js](widgets.js). The jokes are not translated: in English they are Australian, in Chinese they have the dry humour of Hong Kong films, in standard Chinese. `?seed=7` in the address lays the same desk every time.
 

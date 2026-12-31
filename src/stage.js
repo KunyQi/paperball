@@ -197,7 +197,7 @@ void main() {
 }`;
 
 let canvas = null, gl = null, making = null, paper = null, cast = null, dark = null, quad = null, atlas = null, folds = null;
-const actors = new Set();
+const actors = new Set(), fresh = new Set(); // what has come since the last frame: no time has passed for it yet
 let frame = 0, last = 0, usual = 1 / 60, watching = false; // `usual` is the time from one frame to the next, in seconds
 
 const slots = { point: 0, uv: 1, bend: 2, hollow: 3, point0: 4, bend0: 5, hollow0: 6, corner: 0 }; // 0: the state before
@@ -446,6 +446,7 @@ const paint = () => draw([...actors].map(actor => actor.pose()), ...frameSize())
 function finishAll() {
   for (const actor of actors) actor.abort();
   actors.clear();
+  fresh.clear();
   cancelAnimationFrame(frame);
   frame = 0;
   canvas.remove();
@@ -459,18 +460,24 @@ function tick(now) {
   last = now;
   if (gl.isContextLost()) return finishAll();
   allow(Math.min(usual * 500, 8)); // half of a frame
-  for (const actor of [...actors]) if (!actor.advance(elapsed)) actors.delete(actor);
+  for (const actor of [...actors]) if (!actor.advance(fresh.delete(actor) ? 0 : elapsed)) actors.delete(actor);
+  const all = [...actors];
+  for (let i = 1; i < all.length; i++) for (let j = 0; j < i; j++) all[i].meet?.(all[j], elapsed);
   paint();
   if (actors.size) frame = requestAnimationFrame(tick);
   else { frame = 0; canvas.remove(); }
 }
 
+/** The time of the frame that is being made, if one is: whatever begins in it goes on from there. */
+export const moment = () => { const now = performance.now(); return now - last < 1000 / 30 ? last : now; };
+
 /** Whether a sheet is in motion, which then must not be kept waiting. */
 export const busy = () => actors.size > 0;
 
-/** An actor has advance(seconds), which returns false once it is finished, pose(), and abort(). */
+/** An actor has advance(seconds), which returns false once it is finished, pose(), and abort(). With meet(other, seconds) it hears of every other one that has moved as well. */
 export function play(actor) {
   actors.add(actor);
+  fresh.add(actor);
   if (!canvas.isConnected) {
     document.documentElement.append(canvas);
     // The top layer is the only place above an open <dialog>.

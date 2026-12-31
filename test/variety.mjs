@@ -102,9 +102,10 @@ export function faults(flight, desk) {
   say(wall > .02, `in the wall of the bin for ${wall.toFixed(3)} s`);
   say(last.y <= dots.at(-6).y, 'does not come from above');
   say(comes.some(d => Math.abs(d.x - desk.bin.x) > 95), 'passes the rim beside the mouth');
-  const real = [(dots.at(-1).x - dots.at(-2).x) / step, (dots.at(-1).y - dots.at(-2).y) / step];
-  const pace = Math.min(2500 / Math.hypot(...real), 1); // more than that is not handed over to the bin
-  if (flight.velocity) say(!(Math.hypot(flight.velocity.x - real[0] * pace, flight.velocity.y - real[1] * pace) < 60 + Math.hypot(...real) * .1), `velocity ${Math.round(flight.velocity.x)},${Math.round(flight.velocity.y)} is really ${real.map(Math.round)}`);
+  // The bin takes over with this speed and this spin, so they have to be the real ones. The last step is up to 0.05 px off, and it takes about a millisecond.
+  const real = [(dots.at(-1).x - dots.at(-2).x) / step, (dots.at(-1).y - dots.at(-2).y) / step], turns = (last.angle - dots.at(-2).angle) / step;
+  if (flight.velocity) say(!(Math.hypot(flight.velocity.x - real[0], flight.velocity.y - real[1]) < 60 + Math.hypot(...real) * .02), `velocity ${Math.round(flight.velocity.x)},${Math.round(flight.velocity.y)} is really ${real.map(Math.round)}`);
+  if (flight.velocity) say(!(Math.abs(flight.spin - turns) < .5 + Math.abs(turns) * .1), `spin ${flight.spin?.toFixed(1)} is really ${turns.toFixed(1)}`);
   return wrong;
 }
 

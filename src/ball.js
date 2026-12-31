@@ -1,7 +1,8 @@
 import { breathe, capture, lay, measure, study, tilt } from './capture.js';
-import { plan } from './flight.js';
+import { BULGE, flat, sunk } from './dent.js';
+import { collide, plan } from './flight.js';
 import { hide, show, wake } from './hide.js';
-import { TAU, clamp, random, range, smooth } from './maths.js';
+import { clamp, random, range, smooth } from './maths.js';
 import { Reel, help } from './reel.js';
 import { Sheet, STEP, opening } from './sheet.js';
 import { ready, assemble, busy, load, play, portrait, silhouette, rehearse } from './stage.js';
@@ -13,6 +14,7 @@ const SHADOW = 0.36;
 const FINE = 2;        // pixels of the print per CSS pixel, on every screen: moving text has to be resampled, and that takes spare detail
 const LARGEST = 4096;  // pixels along one side of the print, which every graphics card can take
 const NOWHERE = 1e9;
+const FAINT = 100;     // the hardest knock against another ball that nobody hears: two that fly side by side touch again and again
 
 let turn = 0; // counts sheets, so that neighbours do their sums in different frames
 
@@ -38,7 +40,7 @@ class Ball {
   #options; #sheet; #gpu; #print; #back; #slant;
   #voice; // its noises, if it makes any
   #rand; #axis; #twist; #haste; #drift; // chance: how this one is turned, how fast, and where it goes in
-  #phase = 'loading'; #time = 0; #shift = (turn++ % 2) / 2 + 0.25; #start; #flight; #rim = NOWHERE; #rest = 0; #wind = 1; #bounced = 0; #opening; #resolve; #lift;
+  #phase = 'loading'; #time = 0; #shift = (turn++ % 2) / 2 + 0.25; #start; #flight; #rim = NOWHERE; #bounced = 0; #opening; #resolve; #lift;
 
   constructor(element, options) {
     this.element = element;
@@ -57,6 +59,14 @@ class Ball {
 
   /** Speed at which the ball arrived, in CSS pixels per second, for handing it over to physics of your own. */
   get velocity() { return { x: 0, y: 0, ...this.#flight?.velocity }; }
+  /** How fast it still turned by then, clockwise in radians per second. In the air it may turn about any axis: this is what is left when it goes on in the plane of the screen. */
+  get spin() { return (this.#flight?.spin ?? 0) * (this.#axis?.[2] < 0 ? -1 : 1); }
+
+  /** Where its flight ends, in the window: not always where it was meant to, for on the way it may be hit by another ball. Undefined before that. */
+  get spot() { const end = this.#flight?.where(this.#flight.time); return end && { x: end.x, y: end.y }; }
+
+  /** How fast it would fall in the end, in CSS pixels per second: the looser it is, the more the air holds it back. */
+  get most() { return this.#flight?.most(this.#flight.time); }
 
   /** How it flew last, there or back. Undefined before that. */
   get flight() { return this.#flight?.style; }
@@ -108,7 +118,7 @@ class Ball {
 
   /** Plans the flight from the page to the target, or off the bottom of the window, or the way back from there. */
   #aim(back = false) {
-    const [x0, y0] = this.#start, radius = this.#sheet.span, width = document.documentElement.clientWidth || innerWidth, rand = this.#rand;
+    const [x0, y0] = this.#start, lift = Math.min(LIFT, this.#sheet.reach * 0.5), radius = this.#sheet.span, width = document.documentElement.clientWidth || innerWidth, rand = this.#rand;
     const { to, flight, pace, seed } = this.#options;
     let x1, y1, mouth = null, size = 0.9;
     this.#rim = NOWHERE;
@@ -130,14 +140,51 @@ class Ball {
       x1 = clamp(x0 + (x0 < width / 2 ? 1 : -1) * reach * (rand() * 1.25 - 0.25), Math.min(x0, radius), Math.max(x0, width - radius));
       y1 = innerHeight + radius * 1.4;
     }
+    // It leaves the bin turned the way it lay when it came in, or its picture there would jump.
+    const rest = back ? this.#flight.at(this.#flight.time).angle : undefined;
     // With a seed the same thing has to happen every time, whatever flew before.
-    this.#flight = plan({ from: [x0, y0], to: [x1, y1], radius, size, window: [width, innerHeight], rand, style: back ? undefined : flight, pace: pace > 0 ? pace : 1, avoid: seed === undefined ? latest.flights : undefined, drop: !to, back, mouth });
+    this.#flight = plan({ from: [x0, y0], to: [x1, y1], radius, size, window: [width, innerHeight], rand, style: back ? undefined : flight, pace: pace > 0 ? pace : 1, avoid: seed === undefined ? latest.flights : undefined, drop: !to, back, rest, lift, mouth });
     latest.flights = [...latest.flights, this.#flight.style].slice(-3);
     this.#bounced = 0;
-    // It leaves the bin turned the way it lay when it came in, or its picture there would jump.
-    const { angle } = this.#flight.at(this.#flight.time);
-    this.#wind = back ? (this.#rest + Math.round((angle - this.#rest) / TAU) * TAU) / angle : 1;
-    this.#rest = angle * this.#wind;
+  }
+
+  /** How far it reaches on average, in CSS pixels at size 1. Single corners stand out farther, and give way. */
+  get #round() { return this.#sheet.ball * 0.72; }
+
+  /** Which way and how far its middle has gone on by now, after everything it has hit. The side that touches stays where it is. */
+  #sunk(now) {
+    let x = 0, y = 0;
+    for (const { time, nx, ny, hard } of this.#flight?.bounces ?? []) { const far = sunk(hard * 1.3, now - time); x -= nx * far; y -= ny * far; }
+    return [x, y];
+  }
+
+  /** The same on landing, and how fast that changes: [x, y, u, v], where sink() goes on from. Often it has been hit just before. */
+  get sunk() { const { time } = this.#flight ?? {}, now = this.#sunk(time), was = this.#sunk(time - 1e-4); return [...now, ...now.map((n, i) => (n - was[i]) / 1e-4)]; }
+
+  /** What it is to a ball that flies into it. Nothing on the page, and nothing with a seed, which promises the same flight every time. */
+  get #body() {
+    if (this.#options.seed !== undefined || this.#phase !== 'flying' && this.#phase !== 'returning') return null;
+    return { flight: this.#flight, now: this.#time, radius: this.#round, mass: this.#sheet.width * this.#sheet.height, sense: this.#axis[2] < 0 ? -1 : 1 }; // paper weighs what its area says
+  }
+
+  /** Called once per frame for every two that are in motion: in the air they may knock against each other. */
+  meet(other, seconds) {
+    const one = this.#body, two = one && #body in other && other.#body, flights = two && collide(one, two, seconds, this.#rand);
+    if (flights) [this, other].forEach((ball, i) => {
+      ball.#flight = flights[i];
+      ball.#bounced = flights[i].bounces.length - 1; // it has not been heard yet
+    });
+  }
+
+  /** Everything it has hit since the last frame. */
+  #hits() {
+    const { bounces, where, scene } = this.#flight;
+    for (let hit; (hit = bounces[this.#bounced]) && this.#time >= hit.time; this.#bounced++) {
+      const { time, on, nx, ny, hard } = hit, { x, y, size } = where(time), other = on === 'ball';
+      if (on === 'rim' && scene.mouth.struck) scene.mouth.struck(this, { x, y, nx, ny, hard, radius: this.#sheet.span * size });
+      else if (!other || hard > FAINT) this.knock(hard / 3600, x, null, !other);
+      if (other && hard > FAINT) { this.#voice?.stop(); this.#whistle(); } // it goes another way now, and gets there at another time
+    }
   }
 
   /** The noise of hitting something, for the bin: how fast from 0 to 1, where on the page, its wires if it was those. */
@@ -162,13 +209,14 @@ class Ball {
         this.#lift(this);
       }
     } else if (this.#phase === 'flying') {
-      const { bounces, time, velocity, at } = this.#flight, hit = bounces[this.#bounced];
-      if (hit && this.#time >= hit.time) { this.knock(hit.speed, hit.x, null, true); this.#bounced++; }
+      const { time, velocity, at } = this.#flight;
+      this.#hits();
       if (this.#time < time) return true;
-      if (this.#options.to && !this.#options.soft) this.knock(Math.hypot(velocity.x, velocity.y) / 2600, at(time).x, null, true);
+      if (this.#options.to && !this.#options.soft) this.knock(Math.hypot(velocity.x, velocity.y) / 3600, at(time).x, null, true);
       return this.#end('landed');
     } else if (this.#phase === 'returning') {
       this.#start = this.#home(); // the page may scroll, or a list make room
+      this.#hits();
       if (this.#time < this.#flight.time) return true;
       this.#voice?.start(this.#start[0]);
       this.#next('unfolding');
@@ -187,11 +235,10 @@ class Ball {
     this.#lift(this);
   }
 
-  /** The noise it makes in the air. */
-  #whistle(back) {
-    const { at, time } = this.#flight, ends = [at(0).x, at(time).x];
-    if (back) ends.reverse();
-    this.#voice?.fly(...ends, time, this.#rest / time);
+  /** The noise it makes in the air from here on. */
+  #whistle() {
+    const { where, time } = this.#flight, from = where(this.#time), to = where(time), left = time - this.#time;
+    this.#voice?.fly(from.x, to.x, left, (to.angle - from.angle) / left);
   }
 
   #next(phase) { this.#phase = phase; this.#time = 0; }
@@ -212,10 +259,9 @@ class Ball {
 
   pose() {
     const pose = { sheet: this.#sheet, gpu: this.#gpu, back: this.#back, turn: this.#slant, size: 1, rim: NOWHERE, crumpled: 1, relief: 1, blend: 1, shadow: SHADOW };
-    const lift = Math.min(LIFT, this.#sheet.reach * 0.5);
     if (this.#phase === 'crumpling' || this.#phase === 'unfolding') {
       const t = this.#phase === 'crumpling' ? this.#time / (CRUMPLE * this.#haste) : 1 - this.#time / this.#opening.time;
-      pose.center = [...this.#start, lift * smooth(t / 0.5)];
+      pose.center = [...this.#start, Math.min(LIFT, this.#sheet.reach * 0.5) * smooth(t / 0.5)];
       pose.blend = this.#sheet.blend;
       const { before, now, reach, ball } = this.#sheet, radius = before.radius + (now.radius - before.radius) * pose.blend;
       pose.crumpled = smooth((reach - radius) / (reach - ball));
@@ -224,14 +270,22 @@ class Ball {
       pose.turn = times(turnAbout(this.#axis, this.#twist * smooth(this.#phase === 'crumpling' ? (t - 0.3) / 0.7 : 1 - (1 - t) / this.#opening.level)), this.#slant);
       pose.shadow = SHADOW * smooth(t / 0.12);
     } else {
-      const { at, falling, time } = this.#flight;
-      const t = this.#phase === 'returning' ? Math.max(time - this.#time, 0) : this.#phase === 'landed' ? time : Math.min(this.#time, time);
-      const share = t / time, near = 1 - smooth(share), now = at(t), begun = at(0), [x, y] = this.#start; // where the flight began or is to end by now
-      pose.center = [now.x + (x - begun.x) * near, now.y + (y - begun.y) * near, now.z + lift * near];
+      const { at, falling, time } = this.#flight, landed = this.#phase === 'landed';
+      const t = this.#phase === 'returning' ? Math.max(time - this.#time, 0) : landed ? time : Math.min(this.#time, time);
+      const now = at(t), near = 1 - smooth(now.share), begun = at(0), [x, y] = this.#start; // where the flight began or is to end by now
+      pose.center = [now.x + (x - begun.x) * near, now.y + (y - begun.y) * near, now.z];
       pose.size = now.size;
-      pose.turn = times(turnAbout(this.#axis, this.#twist + now.angle * this.#wind), this.#slant);
+      pose.turn = times(turnAbout(this.#axis, this.#twist + now.angle), this.#slant);
       if (this.#rim < NOWHERE && falling(t)) pose.rim = this.#rim;
-      pose.shadow = SHADOW * (1 - smooth((share - 0.35) / 0.45));
+      pose.shadow = SHADOW * (1 - smooth((now.share - 0.35) / 0.45));
+      // What it has just hit presses it together, and it springs back.
+      const [sx, sy] = landed ? [0, 0] : this.#sunk(this.#time), far = Math.hypot(sx, sy);
+      if (far) {
+        const radius = this.#round * now.size, less = flat(far, radius), nx = sx / far, ny = sy / far, wide = 1 + BULGE * less, m = less + BULGE * less;
+        pose.turn = times([wide - m * nx * nx, -m * nx * ny, 0, -m * nx * ny, wide - m * ny * ny, 0, 0, 0, wide], pose.turn);
+        pose.center[0] += nx * less * radius;
+        pose.center[1] += ny * less * radius;
+      }
     }
     return pose;
   }
@@ -279,7 +333,7 @@ class Ball {
     this.#sheet.begin({ steps: this.#moments(this.#opening.time), plan: this.#opening, wait: this.#flight.time * 1000, rate: this.#voice && rate() }, () => breathe(() => false)); // that has the time of the flight
     this.#voice?.expect(this.#sheet.noise);
     this.#next('returning');
-    this.#whistle(true);
+    this.#whistle();
     return (this.finished = this.#perform());
   }
 

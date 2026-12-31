@@ -1,5 +1,5 @@
 /** The ways to throw a ball. One that has no room where the ball is gives way to another. */
-export type Flight = 'toss' | 'lob' | 'drive' | 'stall' | 'curve' | 'windup' | 'flick' | 'loop' | 'bank' | 'ceiling' | 'skip' | 'rim' | 'swirl';
+export type Flight = 'toss' | 'lob' | 'drive' | 'stall' | 'curve' | 'windup' | 'flick' | 'flutter' | 'bank' | 'ceiling' | 'skip' | 'rim' | 'swirl';
 
 /** The ways to smooth a ball out again. */
 export type Opening = 'spring' | 'corners' | 'page' | 'tugs' | 'middle' | 'roll' | 'relax' | 'palm';
@@ -48,6 +48,10 @@ export interface Ball {
   readonly diameter: number;
   /** Speed at which it arrived, in CSS pixels per second, for handing it over to physics of your own. */
   readonly velocity: { x: number; y: number };
+  /** How fast it still turned by then, clockwise, in radians per second. */
+  readonly spin: number;
+  /** Where its flight ends, in the window. That is not always where it was meant to: on the way another ball may hit it. Undefined before it flies. */
+  readonly spot?: { x: number; y: number };
   /** How it flew last, there or back. */
   readonly flight?: Flight;
   /** How it was opened last. */
